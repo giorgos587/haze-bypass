@@ -1,0 +1,10 @@
+# Orders, messages and the cookie-signing key. Never commit these.
+server/data/
+server/.env.cmd
+.env
+
+# Windows and editor leftovers
+Thumbs.db
+desktop.ini
+.vscode/
+node_modules/

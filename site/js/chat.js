@@ -1,0 +1,291 @@
+/* The delivery drawer: one open order, its messages, and the box to write
+   in. The same component serves the buyer on the site and the operator in
+   the panel; the only difference is that an admin also gets the status
+   controls.
+
+   Messages arrive over a server-sent event stream, so nothing polls. */
+
+(function () {
+  "use strict";
+
+  var root = null;        // the drawer element
+  var elTitle = null;
+  var elMeta = null;
+  var elList = null;
+  var elInput = null;
+  var elSend = null;
+  var elStatus = null;    // admin status row, empty for a buyer
+  var elError = null;
+
+  var current = null;     // the order being shown
+  var source = null;      // EventSource
+  var seen = {};          // message ids already on screen
+  var onChange = null;    // called when an order changes, for the lists
+
+  var STATUS = ["open", "paid", "delivered", "cancelled"];
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) { n.className = cls; }
+    if (text !== undefined && text !== null) { n.textContent = String(text); }
+    return n;
+  }
+
+  function build() {
+    if (root) { return; }
+
+    root = el("div", "chat hidden");
+
+    var head = el("div", "chat-head");
+    elTitle = el("strong", "chat-title", "Delivery");
+    elMeta = el("span", "chat-meta", "");
+    var close = el("button", "chat-close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    close.addEventListener("click", hide);
+
+    head.appendChild(elTitle);
+    head.appendChild(elMeta);
+    head.appendChild(close);
+
+    elStatus = el("div", "chat-status hidden");
+    elList = el("div", "chat-list");
+    elError = el("p", "chat-error hidden");
+
+    var foot = el("form", "chat-foot");
+    elInput = document.createElement("textarea");
+    elInput.className = "chat-input";
+    elInput.rows = 1;
+    elInput.placeholder = "Write here";
+    elInput.maxLength = 2000;
+
+    elSend = el("button", "btn btn-primary chat-send", "Send");
+    elSend.type = "submit";
+
+    foot.appendChild(elInput);
+    foot.appendChild(elSend);
+
+    foot.addEventListener("submit", function (e) {
+      e.preventDefault();
+      send();
+    });
+
+    elInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+
+    root.appendChild(head);
+    root.appendChild(elStatus);
+    root.appendChild(elList);
+    root.appendChild(elError);
+    root.appendChild(foot);
+
+    document.body.appendChild(root);
+  }
+
+  function say(message) {
+    if (!elError) { return; }
+    elError.textContent = message || "";
+    elError.classList.toggle("hidden", !message);
+  }
+
+  function prettyWhen(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) { return ""; }
+    var hh = d.getHours() < 10 ? "0" + d.getHours() : d.getHours();
+    var mm = d.getMinutes() < 10 ? "0" + d.getMinutes() : d.getMinutes();
+    return hh + ":" + mm;
+  }
+
+  function bubble(m) {
+    var row = el("div", "msg" + (m.staff ? " staff" : ""));
+
+    var img = document.createElement("img");
+    img.className = "msg-avatar";
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.src = m.avatar || "";
+    img.addEventListener("error", function () { img.classList.add("broken"); });
+
+    var body = el("div", "msg-body");
+    var top = el("div", "msg-top");
+    top.appendChild(el("span", "msg-name", m.username || "user"));
+    if (m.staff) { top.appendChild(el("span", "msg-tag", "seller")); }
+    top.appendChild(el("span", "msg-when", prettyWhen(m.at)));
+
+    body.appendChild(top);
+    body.appendChild(el("p", "msg-text", m.text));
+
+    row.appendChild(img);
+    row.appendChild(body);
+    return row;
+  }
+
+  function append(m) {
+    if (!m || seen[m.id]) { return; }
+    seen[m.id] = true;
+    elList.appendChild(bubble(m));
+    elList.scrollTop = elList.scrollHeight;
+  }
+
+  function paintMeta(order) {
+    var bits = [order.plan, "€" + order.price, order.status];
+    if (order.slot && order.slot.date) {
+      bits.push(order.slot.date + " " + order.slot.time);
+    }
+    elMeta.textContent = bits.join("  ·  ");
+  }
+
+  function paintStatusRow(order, isAdmin) {
+    elStatus.textContent = "";
+    elStatus.classList.toggle("hidden", !isAdmin);
+    if (!isAdmin) { return; }
+
+    STATUS.forEach(function (s) {
+      var b = el("button", "chat-st" + (order.status === s ? " on" : ""), s);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        window.Session.api("/api/orders/" + order.id, {
+          method: "PATCH",
+          body: { status: s }
+        }).then(function (data) {
+          current = Object.assign(current, data.order);
+          paintMeta(current);
+          paintStatusRow(current, true);
+          if (typeof onChange === "function") { onChange(current); }
+        }).catch(function (err) { say(err.message); });
+      });
+      elStatus.appendChild(b);
+    });
+
+    var methods = ["PayPal", "Paysafecard"];
+    methods.forEach(function (m) {
+      var b = el("button", "chat-st alt" + (order.method === m ? " on" : ""), m);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        window.Session.api("/api/orders/" + order.id, {
+          method: "PATCH",
+          body: { method: order.method === m ? "" : m }
+        }).then(function (data) {
+          current = Object.assign(current, data.order);
+          paintMeta(current);
+          paintStatusRow(current, true);
+          if (typeof onChange === "function") { onChange(current); }
+        }).catch(function (err) { say(err.message); });
+      });
+      elStatus.appendChild(b);
+    });
+  }
+
+  function listen(orderId) {
+    stopListening();
+    if (!window.EventSource) { return; }
+
+    source = new EventSource("/api/orders/" + orderId + "/stream");
+
+    source.addEventListener("message", function (e) {
+      try { append(JSON.parse(e.data)); } catch (err) { /* malformed frame */ }
+    });
+
+    source.addEventListener("status", function (e) {
+      try {
+        var patch = JSON.parse(e.data);
+        if (current) {
+          current.status = patch.status;
+          current.price = patch.price;
+          current.method = patch.method;
+          paintMeta(current);
+        }
+      } catch (err) { /* malformed frame */ }
+    });
+
+    source.addEventListener("error", function () {
+      // EventSource reconnects on its own; nothing to repair here.
+    });
+  }
+
+  function stopListening() {
+    if (source) {
+      source.close();
+      source = null;
+    }
+  }
+
+  function send() {
+    var text = elInput.value.trim();
+    if (!text || !current) { return; }
+
+    elSend.disabled = true;
+    say("");
+
+    window.Session.api("/api/orders/" + current.id + "/messages", {
+      method: "POST",
+      body: { text: text }
+    }).then(function (data) {
+      elInput.value = "";
+      append(data.message);         // shown at once, the stream may echo it
+      elSend.disabled = false;
+      elInput.focus();
+    }).catch(function (err) {
+      say(err.message);
+      elSend.disabled = false;
+    });
+  }
+
+  /* open(orderId, options)
+     options.onChange — called with the order whenever its status moves */
+  function open(orderId, options) {
+    build();
+    say("");
+    seen = {};
+    elList.textContent = "";
+    onChange = options && options.onChange ? options.onChange : null;
+
+    root.classList.remove("hidden");
+    document.body.classList.add("chat-open");
+
+    window.Session.api("/api/orders/" + orderId).then(function (data) {
+      current = data.order;
+      elTitle.textContent = data.isAdmin
+        ? (current.user ? current.user.username : "Delivery")
+        : "Delivery";
+      paintMeta(current);
+      paintStatusRow(current, data.isAdmin);
+
+      (current.messages || []).forEach(append);
+
+      if (!current.messages || current.messages.length === 0) {
+        elList.appendChild(el("p", "chat-empty",
+          data.isAdmin
+            ? "Nothing written yet."
+            : "Write what you need here. Your order is open."));
+      }
+
+      listen(current.id);
+      elInput.focus();
+    }).catch(function (err) {
+      say(err.message);
+    });
+  }
+
+  function hide() {
+    stopListening();
+    current = null;
+    if (root) { root.classList.add("hidden"); }
+    document.body.classList.remove("chat-open");
+  }
+
+  function isOpen() {
+    return !!(root && !root.classList.contains("hidden"));
+  }
+
+  window.Chat = {
+    open: open,
+    hide: hide,
+    isOpen: isOpen,
+    current: function () { return current; }
+  };
+})();

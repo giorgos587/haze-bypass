@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAZE BYPASS</title>
+<meta name="description" content="HAZE BYPASS — private project. Public and private plans. PayPal and Paysafecard.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0910">
+<meta property="og:title" content="HAZE BYPASS">
+<meta property="og:description" content="Private project. Public and private plans.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/mark.webp" type="image/webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/chat.css">
+<script>document.documentElement.className += " js";</script>
+</head>
+<body>
+
+<canvas id="snow" aria-hidden="true"></canvas>
+<div class="frost hidden" id="frostLayer" aria-hidden="true"></div>
+<button class="chat-fab hidden" id="chatFab" type="button">Open delivery</button>
+
+
+<div class="strip hidden" id="strip">
+  <div class="strip-inner">
+    <span id="statusText"></span>
+    <span id="targetText"></span>
+    <span id="updatedText"></span>
+    <span class="countdown hidden" id="countdown"></span>
+  </div>
+</div>
+
+<div class="promo hidden" id="promoBand">
+  <div class="promo-inner">
+    <strong id="promoHeadline"></strong>
+    <span id="promoNote"></span>
+    <span class="code hidden" id="promoCode"></span>
+    <button class="close" id="promoClose" type="button" aria-label="Close">&times;</button>
+  </div>
+</div>
+
+<header class="top" id="top">
+  <div class="top-inner">
+    <a class="brand" href="#" id="brandText"></a>
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false">menu</button>
+    <nav class="top-links" id="topLinks">
+      <a href="#about">About</a>
+      <a href="#plans">Plans</a>
+      <a href="#vouches" id="vouchLink">Vouches</a>
+      <a href="#payment">Payment</a>
+      <a href="#media" id="mediaLink">Media</a>
+      <a href="#terms">Terms</a>
+    </nav>
+    <a class="btn btn-primary top-cta" id="navDiscord" href="#" target="_blank" rel="noopener">Discord</a>
+    <span class="me hidden" id="meBox"></span>
+    <a class="admin-link hidden" id="adminLink" href="admin.html">Admin</a>
+  </div>
+  <div class="lights hidden" id="lights" aria-hidden="true"></div>
+</header>
+
+<main>
+
+  <div class="hero-shell">
+    <div class="hero-backdrop" id="heroBackdrop"></div>
+    <div class="drift hidden" id="drift" aria-hidden="true"></div>
+    <div class="wrap hero">
+      <div id="heroLockup"></div>
+      <h1 id="heroTitle">HAZE BYPASS</h1>
+      <p id="heroLead"></p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" id="heroDiscord" href="#" target="_blank" rel="noopener">Buy — DM on Discord</a>
+        <a class="btn" href="#plans">Plans</a>
+      </div>
+    </div>
+  </div>
+
+  <section id="about">
+    <div class="wrap">
+      <h2 class="sec" id="aboutTitle">About</h2>
+      <div class="prose" id="aboutBody"></div>
+    </div>
+  </section>
+
+  <section id="plans">
+    <div class="wrap">
+      <h2 class="sec">Plans</h2>
+      <div id="planGroups"></div>
+    </div>
+  </section>
+
+  <section id="vouches" class="hidden">
+    <div class="wrap">
+      <h2 class="sec" id="vouchesTitle">Vouches</h2>
+      <div class="vouches" id="vouchGrid"></div>
+    </div>
+  </section>
+
+  <section id="payment">
+    <div class="wrap">
+      <h2 class="sec">Payment</h2>
+      <p class="tos-intro" id="payHeadline"></p>
+      <ul class="pay-list" id="payList"></ul>
+      <ol class="steps" id="paySteps"></ol>
+    </div>
+  </section>
+
+  <section id="media" class="hidden">
+    <div class="wrap">
+      <h2 class="sec">Media</h2>
+      <div class="shots" id="shotGrid"></div>
+    </div>
+  </section>
+
+  <section id="terms">
+    <div class="wrap">
+      <h2 class="sec">Terms of Service</h2>
+      <p class="tos-intro" id="tosIntro"></p>
+      <ul class="tos" id="tosList"></ul>
+      <p class="tos-outro" id="tosOutro"></p>
+    </div>
+  </section>
+
+  <section id="contact">
+    <div class="wrap">
+      <div class="contact-row">
+        <p>DM me the plan you want and your payment method.</p>
+        <a class="btn btn-primary" id="ctaDiscord" href="#" target="_blank" rel="noopener">Open Discord</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <span id="footVendor"></span>
+    <span class="sep"><a id="footDiscord" href="#" target="_blank" rel="noopener">Discord</a></span>
+  </div>
+</footer>
+
+<script src="config.js"></script>
+<script src="js/session.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/snow.js"></script>
+<script src="js/booking.js"></script>
+<script src="js/checkout.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

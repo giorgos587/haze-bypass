@@ -1,0 +1,487 @@
+/* HAZE BYPASS — site, Discord sign-in, orders, delivery chat, stats.
+
+   node server/server.js
+
+   No dependencies. Node 18 or newer, for the built-in fetch. */
+
+"use strict";
+
+const http = require("http");
+
+const cfg = require("./config");
+const H = require("./lib/http");
+const { Store } = require("./lib/store");
+const { Sessions, resolveSecret } = require("./lib/sessions");
+const discord = require("./lib/discord");
+
+const store = new Store(cfg.dataDir);
+const sessions = new Sessions(resolveSecret(cfg.sessionSecret, cfg.dataDir), cfg.sessionDays);
+
+// OAuth state values waiting for their callback, with the time they were made.
+const pendingStates = new Map();
+
+// Open chat streams, by order id.
+const streams = new Map();
+
+/* ---------- identity ---------- */
+
+function currentUser(req) {
+  const cookies = H.parseCookies(req);
+  return sessions.read(cookies.haze_session);
+}
+
+function isAdmin(user) {
+  return !!user && cfg.adminIds.indexOf(String(user.id)) !== -1;
+}
+
+function publicUser(user) {
+  if (!user) { return null; }
+  return {
+    id: user.id,
+    username: user.username,
+    avatar: user.avatar || "",
+    isAdmin: isAdmin(user)
+  };
+}
+
+/* ---------- chat streams ---------- */
+
+function addStream(orderId, res) {
+  if (!streams.has(orderId)) { streams.set(orderId, new Set()); }
+  streams.get(orderId).add(res);
+}
+
+function dropStream(orderId, res) {
+  const set = streams.get(orderId);
+  if (!set) { return; }
+  set.delete(res);
+  if (set.size === 0) { streams.delete(orderId); }
+}
+
+function pushMessage(orderId, message) {
+  const set = streams.get(orderId);
+  if (!set) { return; }
+  const line = "event: message\ndata: " + JSON.stringify(message) + "\n\n";
+  set.forEach((res) => {
+    try { res.write(line); } catch (e) { dropStream(orderId, res); }
+  });
+}
+
+function pushStatus(orderId, order) {
+  const set = streams.get(orderId);
+  if (!set) { return; }
+  const line = "event: status\ndata: " + JSON.stringify({
+    status: order.status, price: order.price, method: order.method,
+    slot: order.slot, note: order.note
+  }) + "\n\n";
+  set.forEach((res) => {
+    try { res.write(line); } catch (e) { dropStream(orderId, res); }
+  });
+}
+
+/* ---------- stats ---------- */
+
+function monthKeyOf(iso) {
+  if (!iso) { return ""; }
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) { return ""; }
+  return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
+}
+
+function statsFor(orders) {
+  const out = {
+    total: orders.length,
+    byStatus: {},
+    revenue: 0,
+    earners: 0,
+    byPlan: {},
+    byMethod: {},
+    byWeekday: [0, 0, 0, 0, 0, 0, 0],
+    byHour: {}
+  };
+
+  cfg.statuses.forEach((s) => { out.byStatus[s] = 0; });
+
+  orders.forEach((o) => {
+    const status = cfg.statuses.indexOf(o.status) === -1 ? "open" : o.status;
+    out.byStatus[status] += 1;
+
+    const price = Number(o.price);
+    if (cfg.earning.indexOf(status) !== -1 && isFinite(price)) {
+      out.revenue += price;
+      out.earners += 1;
+      const plan = o.plan || "unspecified";
+      out.byPlan[plan] = (out.byPlan[plan] || 0) + price;
+      const method = o.method || "unspecified";
+      out.byMethod[method] = (out.byMethod[method] || 0) + price;
+    }
+
+    const when = o.slot && o.slot.date ? o.slot.date : null;
+    if (when) {
+      const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(when);
+      if (parts) {
+        const day = new Date(Date.UTC(+parts[1], +parts[2] - 1, +parts[3])).getUTCDay();
+        out.byWeekday[day] += 1;
+      }
+    }
+    if (o.slot && o.slot.time) {
+      const hour = String(o.slot.time).slice(0, 2) + ":00";
+      out.byHour[hour] = (out.byHour[hour] || 0) + 1;
+    }
+  });
+
+  out.average = out.earners ? out.revenue / out.earners : 0;
+  return out;
+}
+
+/* ---------- routes ---------- */
+
+function routeAuthStart(req, res) {
+  if (!discord.configured(cfg)) {
+    return H.send(res, 503,
+      "Discord sign-in is not configured on this server. " +
+      "Set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET, then restart.",
+      { "Content-Type": "text/plain; charset=utf-8" });
+  }
+
+  const state = discord.newState();
+  pendingStates.set(state, Date.now());
+
+  // Forget anything that has been sitting unanswered for ten minutes.
+  const cutoff = Date.now() - 600000;
+  pendingStates.forEach((made, key) => {
+    if (made < cutoff) { pendingStates.delete(key); }
+  });
+
+  H.send(res, 302, "", { Location: discord.authorizeUrl(cfg, state) });
+}
+
+async function routeAuthCallback(req, res, url) {
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+
+  if (!code || !state || !pendingStates.has(state)) {
+    return H.send(res, 400, "Sign-in did not come back cleanly. Try again from the site.",
+      { "Content-Type": "text/plain; charset=utf-8" });
+  }
+  pendingStates.delete(state);
+
+  try {
+    const token = await discord.exchangeCode(cfg, code);
+    const user = await discord.fetchUser(token);
+    const secure = (req.headers["x-forwarded-proto"] || "").indexOf("https") === 0;
+
+    H.send(res, 302, "", {
+      Location: "/",
+      "Set-Cookie": sessions.cookie(sessions.create(user), secure)
+    });
+  } catch (e) {
+    console.error("[auth] " + e.message);
+    H.send(res, 502, "Discord refused the sign-in: " + e.message,
+      { "Content-Type": "text/plain; charset=utf-8" });
+  }
+}
+
+function routeMe(req, res) {
+  const user = currentUser(req);
+  H.json(res, 200, {
+    user: publicUser(user),
+    discordReady: discord.configured(cfg),
+    plans: cfg.plans
+  });
+}
+
+function routeLogout(req, res) {
+  H.send(res, 200, JSON.stringify({ ok: true }), {
+    "Content-Type": "application/json; charset=utf-8",
+    "Set-Cookie": sessions.clearCookie()
+  });
+}
+
+function routeCreateOrder(req, res, user) {
+  H.readJson(req, 4096, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const key = String(body.plan || "");
+    const plan = cfg.plans[key];
+    if (!plan) { return H.fail(res, 400, "unknown plan"); }
+
+    if (store.openCountFor(user.id) >= cfg.maxOpenOrdersPerUser) {
+      return H.fail(res, 429,
+        "You already have " + cfg.maxOpenOrdersPerUser + " deliveries open. " +
+        "Finish one before opening another.");
+    }
+
+    let slot = null;
+    if (body.slot && typeof body.slot === "object") {
+      const date = String(body.slot.date || "");
+      const time = String(body.slot.time || "");
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time)) {
+        slot = { date: date, time: time, label: String(body.slot.label || "").slice(0, 80) };
+      }
+    }
+
+    let method = "";
+    if (typeof body.method === "string" && cfg.methods.indexOf(body.method) !== -1) {
+      method = body.method;
+    }
+
+    const order = store.createOrder(user, plan, key, slot);
+    if (method) { store.updateOrder(order.id, { method: method }, ["method"]); }
+
+    /* The opening message is written for them, from what they chose, so the
+       thread starts with the order on the record instead of "hi". */
+    store.addMessage(order, user, openingLine(order, plan, slot, method), false);
+
+    H.json(res, 201, { order: trimOrder(order, false) });
+  });
+}
+
+function openingLine(order, plan, slot, method) {
+  const lines = [
+    "Order: " + plan.label + " — €" + plan.price
+  ];
+  if (slot && slot.date) {
+    lines.push("Setup: " + slot.date + " " + slot.time + " (Athens time)");
+  } else {
+    lines.push("Setup: no time picked yet");
+  }
+  lines.push("Payment: " + (method || "not chosen yet"));
+  return lines.join("\n");
+}
+
+function trimOrder(order, withMessages) {
+  const out = {
+    id: order.id,
+    plan: order.plan,
+    planKey: order.planKey,
+    price: order.price,
+    method: order.method,
+    status: order.status,
+    slot: order.slot,
+    note: order.note,
+    createdAt: order.createdAt,
+    lastMessageAt: order.lastMessageAt,
+    unreadForStaff: order.unreadForStaff,
+    unreadForBuyer: order.unreadForBuyer,
+    user: order.user,
+    messageCount: order.messages.length
+  };
+  if (withMessages) { out.messages = order.messages; }
+  return out;
+}
+
+function canSee(order, user) {
+  return order.userId === user.id || isAdmin(user);
+}
+
+function routePostMessage(req, res, user, order) {
+  H.readJson(req, cfg.maxMessageChars + 512, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const text = String(body.text || "").trim();
+    if (!text) { return H.fail(res, 400, "empty message"); }
+    if (text.length > cfg.maxMessageChars) {
+      return H.fail(res, 413, "message too long");
+    }
+    if (store.recentMessageCount(user.id) >= cfg.maxMessagesPerMinute) {
+      return H.fail(res, 429, "slow down a moment");
+    }
+
+    const staff = isAdmin(user);
+    const message = store.addMessage(order, user, text, staff);
+    pushMessage(order.id, message);
+    H.json(res, 201, { message: message });
+  });
+}
+
+function routeStream(req, res, user, order) {
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no"
+  });
+  res.write("retry: 3000\n\n");
+
+  store.markRead(order, isAdmin(user));
+  addStream(order.id, res);
+
+  const ping = setInterval(() => {
+    try { res.write(": ping\n\n"); } catch (e) { /* closed below */ }
+  }, 25000);
+
+  req.on("close", () => {
+    clearInterval(ping);
+    dropStream(order.id, res);
+  });
+}
+
+function routePatchOrder(req, res, order) {
+  H.readJson(req, 4096, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const patch = {};
+    if (typeof body.status === "string") {
+      if (cfg.statuses.indexOf(body.status) === -1) {
+        return H.fail(res, 400, "unknown status");
+      }
+      patch.status = body.status;
+    }
+    if (body.price !== undefined) {
+      const price = Number(body.price);
+      if (!isFinite(price) || price < 0) { return H.fail(res, 400, "bad price"); }
+      patch.price = price;
+    }
+    if (typeof body.method === "string") { patch.method = body.method.slice(0, 40); }
+    if (typeof body.note === "string") { patch.note = body.note.slice(0, 2000); }
+
+    const updated = store.updateOrder(order.id, patch,
+      ["status", "price", "method", "note"]);
+    pushStatus(order.id, updated);
+    H.json(res, 200, { order: trimOrder(updated, false) });
+  });
+}
+
+function routeAdminOrders(req, res, url) {
+  const month = url.searchParams.get("month") || "";
+  const status = url.searchParams.get("status") || "";
+
+  let orders = store.allOrders();
+  if (month) { orders = orders.filter((o) => monthKeyOf(o.createdAt) === month); }
+  if (status) { orders = orders.filter((o) => o.status === status); }
+
+  orders.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+  const months = {};
+  store.allOrders().forEach((o) => {
+    const k = monthKeyOf(o.createdAt);
+    if (k) { months[k] = true; }
+  });
+
+  H.json(res, 200, {
+    orders: orders.map((o) => trimOrder(o, false)),
+    months: Object.keys(months).sort().reverse(),
+    stats: statsFor(orders)
+  });
+}
+
+/* ---------- the server ---------- */
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, "http://" + (req.headers.host || "localhost"));
+  const p = url.pathname;
+  const method = req.method || "GET";
+
+  /* What the host polls to decide whether this deploy is alive. It says
+     what is configured as well, so one request tells you why sign-in is
+     refusing without reading the logs. */
+  if (p === "/healthz") {
+    const secret = cfg.discord.clientSecret;
+    return H.json(res, 200, {
+      ok: true,
+      discordReady: discord.configured(cfg),
+      admins: cfg.adminIds.length,
+      orders: store.allOrders().length,
+      dataDir: cfg.dataDir,
+      uptimeSeconds: Math.round(process.uptime()),
+
+      /* Enough to diagnose a refused sign-in, and not one character of the
+         secret itself. A length of 64 means the Public Key was copied
+         instead of the Client Secret; 32 is the shape of a real one. */
+      clientId: cfg.discord.clientId,
+      secretLength: secret.length,
+      secretTrimmed: secret === secret.trim(),
+      redirectUri: cfg.discord.redirectUri
+    });
+  }
+
+  if (p === "/auth/discord" && method === "GET") { return routeAuthStart(req, res); }
+  if (p === "/auth/discord/callback" && method === "GET") {
+    return void routeAuthCallback(req, res, url);
+  }
+
+  if (p.startsWith("/api/")) {
+    if (method !== "GET" && !H.sameOrigin(req)) {
+      return H.fail(res, 403, "cross-site request refused");
+    }
+
+    const user = currentUser(req);
+
+    if (p === "/api/me" && method === "GET") { return routeMe(req, res); }
+    if (p === "/api/logout" && method === "POST") { return routeLogout(req, res); }
+
+    if (!user) { return H.fail(res, 401, "verify with Discord first"); }
+
+    if (p === "/api/orders" && method === "POST") {
+      return routeCreateOrder(req, res, user);
+    }
+
+    if (p === "/api/orders/mine" && method === "GET") {
+      const mine = store.ordersOf(user.id)
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+        .map((o) => trimOrder(o, false));
+      return H.json(res, 200, { orders: mine });
+    }
+
+    if (p === "/api/admin/orders" && method === "GET") {
+      if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }
+      return routeAdminOrders(req, res, url);
+    }
+
+    const match = /^\/api\/orders\/([A-Za-z0-9]+)(\/messages|\/stream)?$/.exec(p);
+    if (match) {
+      const order = store.order(match[1]);
+      if (!order) { return H.fail(res, 404, "no such delivery"); }
+      if (!canSee(order, user)) { return H.fail(res, 403, "not your delivery"); }
+
+      const tail = match[2] || "";
+
+      if (tail === "" && method === "GET") {
+        store.markRead(order, isAdmin(user));
+        return H.json(res, 200, { order: trimOrder(order, true), isAdmin: isAdmin(user) });
+      }
+      if (tail === "" && method === "PATCH") {
+        if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }
+        return routePatchOrder(req, res, order);
+      }
+      if (tail === "/messages" && method === "POST") {
+        return routePostMessage(req, res, user, order);
+      }
+      if (tail === "/stream" && method === "GET") {
+        return routeStream(req, res, user, order);
+      }
+    }
+
+    return H.fail(res, 404, "no such endpoint");
+  }
+
+  if (method !== "GET" && method !== "HEAD") {
+    return H.send(res, 405, "method not allowed",
+      { "Content-Type": "text/plain; charset=utf-8" });
+  }
+
+  H.serveStatic(req, res, cfg.siteDir, () => {
+    H.send(res, 404, "not found", { "Content-Type": "text/plain; charset=utf-8" });
+  });
+});
+
+server.on("clientError", (err, socket) => {
+  if (socket.writable) { socket.end("HTTP/1.1 400 Bad Request\r\n\r\n"); }
+});
+
+server.listen(cfg.port, () => {
+  console.log("[haze] site on http://localhost:" + cfg.port);
+  console.log("[haze] data in " + cfg.dataDir);
+
+  if (!discord.configured(cfg)) {
+    console.log("[haze] Discord sign-in is OFF — set DISCORD_CLIENT_ID and " +
+                "DISCORD_CLIENT_SECRET. Everything else runs.");
+  }
+  if (cfg.adminIds.length === 0) {
+    console.log("[haze] no admin ids — set ADMIN_DISCORD_IDS to your own " +
+                "Discord user id or nobody can open the panel.");
+  }
+});
+
+module.exports = { server: server, statsFor: statsFor, store: store };

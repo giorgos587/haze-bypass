@@ -1,0 +1,14 @@
+{
+  "name": "haze-bypass-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HAZE BYPASS storefront, Discord verification, delivery chat and panel.",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

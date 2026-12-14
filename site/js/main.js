@@ -1,0 +1,914 @@
+/* Renders the storefront from window.STORE_CONFIG.
+
+   Rule for this file: nothing about the configuration is ever printed where
+   a visitor can read it. An unset value hides its element and writes one
+   line to the browser console instead. */
+
+(function () {
+  "use strict";
+
+  var cfg = window.STORE_CONFIG;
+
+  function warn(msg) {
+    if (window.console && window.console.warn) {
+      window.console.warn("[store] " + msg);
+    }
+  }
+
+  if (!cfg) {
+    warn("config.js did not load — window.STORE_CONFIG is undefined.");
+    return;
+  }
+
+  /* ---------- helpers ---------- */
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) { n.className = cls; }
+    if (text !== undefined && text !== null) { n.textContent = String(text); }
+    return n;
+  }
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function set(id, fn) {
+    var node = byId(id);
+    if (node) { fn(node); }
+  }
+
+  function hide(id) {
+    var node = byId(id);
+    if (node) { node.classList.add("hidden"); }
+  }
+
+  function show(id) {
+    var node = byId(id);
+    if (node) { node.classList.remove("hidden"); }
+  }
+
+  function isSet(v) {
+    return typeof v === "string" && v.trim().length > 0;
+  }
+
+  function isHttp(v) {
+    return isSet(v) && /^https?:\/\//i.test(v.trim());
+  }
+
+  function arr(v) {
+    return Array.isArray(v) ? v : [];
+  }
+
+  function pad(n) {
+    return n < 10 ? "0" + n : String(n);
+  }
+
+  var holiday = cfg.holiday || {};
+  var brand = cfg.brand || {};
+
+  function primaryLink() {
+    if (isHttp(cfg.support)) { return cfg.support.trim(); }
+    if (isHttp(cfg.discord)) { return cfg.discord.trim(); }
+    return "";
+  }
+
+  /* Every call to action. With no link the element is removed from the page
+     rather than left on it saying something is missing. */
+  function wireLinks() {
+    var href = primaryLink();
+    ["navDiscord", "heroDiscord", "ctaDiscord", "footDiscord"].forEach(function (id) {
+      var node = byId(id);
+      if (!node) { return; }
+      if (href) {
+        node.href = href;
+      } else {
+        node.parentNode.removeChild(node);
+      }
+    });
+    if (!href) { warn("discord and support are both empty — every buy link was removed."); }
+  }
+
+  /* ---------- holiday ---------- */
+
+  var snowStop = null;
+
+  function applyHoliday() {
+    if (holiday.enabled !== true) { return; }
+    document.documentElement.classList.add("holiday");
+
+    if (holiday.snow !== false && window.Snow) {
+      snowStop = window.Snow.init(byId("snow"), holiday.snowDensity);
+    }
+
+    if (holiday.lights !== false) { hangLights(); }
+    if (holiday.drift !== false) { show("drift"); }
+    if (holiday.frost !== false) { show("frostLayer"); }
+  }
+
+  /* The garland. Bulbs are placed evenly across the strip and each one is
+     given its own colour and its own offset in the blink, so the row never
+     pulses as a single block. */
+  function hangLights() {
+    var strip = byId("lights");
+    if (!strip) { return; }
+
+    var colours = ["#e05c5c", "#6fd3a0", "#8b5cf6", "#e8c46a", "#6fb3e8"];
+    var count = Math.max(10, Math.min(42, Math.round(window.innerWidth / 46)));
+
+    strip.textContent = "";
+
+    for (var i = 0; i < count; i++) {
+      var bulb = el("i");
+      var colour = colours[i % colours.length];
+      bulb.style.left = ((i + 0.5) / count * 100).toFixed(3) + "%";
+      bulb.style.background = colour;
+      bulb.style.boxShadow = "0 0 7px " + colour;
+      bulb.style.animationDelay = ((i % 7) * 0.31).toFixed(2) + "s";
+      strip.appendChild(bulb);
+    }
+
+    show("lights");
+  }
+
+  function renderCountdown() {
+    var node = byId("countdown");
+    if (!node) { return; }
+
+    if (holiday.enabled !== true || !isSet(holiday.countdownTo)) {
+      node.classList.add("hidden");
+      return;
+    }
+
+    var target = new Date(holiday.countdownTo).getTime();
+    if (isNaN(target)) {
+      node.classList.add("hidden");
+      warn("holiday.countdownTo is not a date the browser understands.");
+      return;
+    }
+
+    var label = isSet(holiday.countdownLabel) ? holiday.countdownLabel : "";
+    var timer = 0;
+
+    function tick() {
+      var ms = target - Date.now();
+
+      if (ms <= 0) {
+        node.classList.add("hidden");
+        if (timer) { window.clearInterval(timer); }
+        return;
+      }
+
+      var total = Math.floor(ms / 1000);
+      var days = Math.floor(total / 86400);
+      var hours = Math.floor((total % 86400) / 3600);
+      var mins = Math.floor((total % 3600) / 60);
+      var secs = total % 60;
+
+      node.textContent = "";
+      node.appendChild(el("b", null,
+        days + "d " + pad(hours) + ":" + pad(mins) + ":" + pad(secs)));
+      if (label) { node.appendChild(document.createTextNode(" " + label)); }
+      node.classList.remove("hidden");
+      show("strip");
+    }
+
+    tick();
+    timer = window.setInterval(tick, 1000);
+  }
+
+  function renderPromo() {
+    var band = byId("promoBand");
+    if (!band) { return; }
+
+    var promo = holiday.promo || {};
+
+    if (holiday.enabled !== true || !isSet(promo.headline)) {
+      band.classList.add("hidden");
+      return;
+    }
+
+    band.classList.remove("hidden");
+    set("promoHeadline", function (n) { n.textContent = promo.headline; });
+    set("promoNote", function (n) { n.textContent = isSet(promo.note) ? promo.note : ""; });
+
+    set("promoCode", function (n) {
+      if (isSet(promo.code)) {
+        n.textContent = promo.code;
+        n.classList.remove("hidden");
+      } else {
+        n.classList.add("hidden");
+      }
+    });
+
+    set("promoClose", function (n) {
+      n.addEventListener("click", function () { band.classList.add("hidden"); });
+    });
+  }
+
+  /* ---------- top strip ----------
+     Each item appears only when it has a value. With nothing set and no
+     countdown the strip itself never appears. */
+
+  var STATUS_LABEL = {
+    undetected: "undetected",
+    updating: "updating",
+    down: "down"
+  };
+
+  function renderStrip() {
+    var any = false;
+
+    set("statusText", function (node) {
+      var key = STATUS_LABEL[cfg.status] ? cfg.status : "";
+      if (!key) {
+        node.classList.add("hidden");
+        return;
+      }
+      node.textContent = "";
+      node.appendChild(el("span", "dot " + key));
+      node.appendChild(el("span", null, "status: " + STATUS_LABEL[key]));
+      any = true;
+    });
+
+    set("targetText", function (node) {
+      var bits = [];
+      if (isSet(cfg.target)) { bits.push(cfg.target); }
+      if (isSet(cfg.targetBuild)) { bits.push(cfg.targetBuild); }
+      if (bits.length === 0) {
+        node.classList.add("hidden");
+        return;
+      }
+      node.textContent = bits.join(" · ");
+      any = true;
+    });
+
+    set("updatedText", function (node) {
+      if (!isSet(cfg.statusUpdated)) {
+        node.classList.add("hidden");
+        return;
+      }
+      node.textContent = "updated " + cfg.statusUpdated;
+      any = true;
+    });
+
+    if (any) { show("strip"); }
+  }
+
+  /* ---------- shell ---------- */
+
+  function renderShell() {
+    var name = isSet(cfg.product) ? cfg.product : "";
+    var vendor = isSet(cfg.vendor) ? cfg.vendor : "";
+
+    if (name) { document.title = name; }
+
+    set("brandText", function (node) {
+      node.textContent = "";
+      if (isSet(brand.mark)) {
+        var mark = new Image();
+        mark.src = brand.mark;
+        mark.alt = "";
+        mark.onerror = function () {
+          if (mark.parentNode) { mark.parentNode.removeChild(mark); }
+        };
+        node.appendChild(mark);
+      }
+      node.appendChild(document.createTextNode(name));
+    });
+
+    set("heroBackdrop", function (node) {
+      if (!isSet(brand.heroBackdrop)) {
+        node.classList.add("hidden");
+        return;
+      }
+      var probe = new Image();
+      probe.onload = function () {
+        node.style.backgroundImage = 'url("' + brand.heroBackdrop + '")';
+      };
+      probe.onerror = function () { node.classList.add("hidden"); };
+      probe.src = brand.heroBackdrop;
+    });
+
+    set("heroTitle", function (node) { node.textContent = name; });
+
+    set("heroLead", function (node) {
+      if (!isSet(cfg.tagline)) {
+        node.classList.add("hidden");
+        return;
+      }
+      node.textContent = cfg.tagline;
+    });
+
+    set("heroLockup", function (node) {
+      node.textContent = "";
+      if (!isSet(brand.wordmark)) { return; }
+
+      var title = byId("heroTitle");
+      var img = new Image();
+      img.className = "hero-lockup";
+      img.src = brand.wordmark;
+      img.alt = name;
+
+      img.onload = function () {
+        if (title) { title.classList.add("sr"); }
+        node.classList.add("lockup-frame");
+      };
+      img.onerror = function () {
+        if (img.parentNode) { img.parentNode.removeChild(img); }
+      };
+
+      node.appendChild(img);
+    });
+
+    set("footVendor", function (node) {
+      node.textContent = (vendor && vendor !== name) ? vendor + " · " + name : name;
+    });
+  }
+
+  /* ---------- header ---------- */
+
+  // The rule under the header appears only once the page has moved, so the
+  // header reads as part of the hero until it is actually floating over it.
+  function initStuck() {
+    var header = byId("top");
+    if (!header) { return; }
+
+    var ticking = false;
+
+    function onScroll() {
+      if (ticking) { return; }
+      ticking = true;
+      window.requestAnimationFrame(function () {
+        if (window.scrollY > 4) {
+          header.classList.add("stuck");
+        } else {
+          header.classList.remove("stuck");
+        }
+        ticking = false;
+      });
+    }
+
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+
+  function initMenu() {
+    var header = byId("top");
+    var btn = byId("menuBtn");
+    var links = byId("topLinks");
+    if (!header || !btn || !links) { return; }
+
+    btn.addEventListener("click", function () {
+      var open = header.classList.toggle("menu-open");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.textContent = open ? "close" : "menu";
+    });
+
+    links.addEventListener("click", function (e) {
+      if (e.target && e.target.tagName === "A") {
+        header.classList.remove("menu-open");
+        btn.setAttribute("aria-expanded", "false");
+        btn.textContent = "menu";
+      }
+    });
+  }
+
+  /* ---------- about ---------- */
+
+  function renderAbout() {
+    var about = cfg.about || {};
+    var body = arr(about.body);
+
+    if (body.length === 0) {
+      hide("about");
+      warn("about.body is empty — the About section was removed.");
+      return;
+    }
+
+    set("aboutTitle", function (node) {
+      node.textContent = isSet(about.title) ? about.title : "About";
+    });
+
+    set("aboutBody", function (node) {
+      node.textContent = "";
+      body.forEach(function (p) { node.appendChild(el("p", null, p)); });
+    });
+  }
+
+  /* ---------- plans ---------- */
+
+  function planCard(plan) {
+    var card = el("div", "plan");
+
+    card.appendChild(el("div", "plan-name", plan.name || plan.id || ""));
+
+    var symbol = isSet(cfg.currency) ? cfg.currency : "";
+    var price = el("div", "plan-price");
+    price.appendChild(document.createTextNode(symbol + (isSet(plan.price) ? plan.price : "")));
+    if (isSet(plan.priceBefore)) {
+      price.appendChild(el("span", "was", symbol + plan.priceBefore));
+    }
+    card.appendChild(price);
+
+    if (isSet(plan.note)) { card.appendChild(el("div", "plan-note", plan.note)); }
+
+    var feats = arr(plan.features);
+    if (feats.length) {
+      var ul = el("ul");
+      feats.forEach(function (f) { ul.appendChild(el("li", null, f)); });
+      card.appendChild(ul);
+    }
+
+    card.appendChild(buyControl(plan));
+
+    return card;
+  }
+
+  /* ---------- buying ----------
+     A plan's button does one of three things, decided by what the server
+     says: with no server behind the page it is the Discord link it always
+     was; signed out it sends them to verify; verified it opens a delivery
+     and the chat with it. */
+
+  var buyButtons = [];
+
+  function buyControl(plan) {
+    var b = el("button", "btn btn-block buy", "Buy");
+    b.type = "button";
+    b.setAttribute("data-plan", plan.key || "");
+
+    b.addEventListener("click", function () { onBuy(plan, b); });
+
+    buyButtons.push(b);
+    paintBuy(b);
+    return b;
+  }
+
+  function paintBuy(b) {
+    var state = window.STORE_SESSION;
+
+    if (!state || state.offline || !state.discordReady) {
+      b.textContent = "Buy";
+      b.disabled = false;
+      return;
+    }
+    if (!state.user) {
+      b.textContent = "Verify with Discord";
+      b.disabled = false;
+      return;
+    }
+    b.textContent = "Buy";
+    b.disabled = !b.getAttribute("data-plan");
+  }
+
+  function onBuy(plan, b) {
+    var state = window.STORE_SESSION;
+
+    // No server, or Discord not set up on it: the old path, unchanged.
+    if (!state || state.offline || !state.discordReady) {
+      var href = primaryLink();
+      if (href) { window.open(href, "_blank", "noopener"); }
+      return;
+    }
+
+    if (!state.user) {
+      window.Session.login();
+      return;
+    }
+
+    if (!plan.key) {
+      warn("plan \"" + (plan.id || plan.name) + "\" has no key, so it cannot " +
+           "be ordered — add one that matches server/config.js.");
+      return;
+    }
+
+    if (!window.Checkout) {
+      warn("checkout.js did not load — the order could not be started.");
+      return;
+    }
+
+    // The checkout walks them through time and payment, opens the order,
+    // and the chat opens on the summary it wrote.
+    window.Checkout.open(plan);
+  }
+
+  // Called by the checkout once an order exists, so the floating button and
+  // its unread count catch up without a reload.
+  window.onOrderOpened = function () { refreshDeliveries(); };
+
+
+  function renderPlans() {
+    var groups = arr(cfg.planGroups);
+
+    if (groups.length === 0) {
+      hide("plans");
+      warn("planGroups is empty — the Plans section was removed.");
+      return;
+    }
+
+    set("planGroups", function (root) {
+      root.textContent = "";
+
+      groups.forEach(function (g) {
+        var plans = arr(g.plans);
+        if (plans.length === 0) { return; }
+
+        var block = el("div", "plan-group");
+
+        var head = el("div", "plan-group-head");
+        head.appendChild(el("strong", null, g.label || g.id || ""));
+        if (isSet(g.blurb)) { head.appendChild(el("span", null, g.blurb)); }
+        block.appendChild(head);
+
+        var grid = el("div", "plans");
+        plans.forEach(function (p) { grid.appendChild(planCard(p)); });
+        block.appendChild(grid);
+
+        root.appendChild(block);
+      });
+    });
+  }
+
+  /* ---------- identity, admin entry, deliveries ----------
+     Who is signed in comes from the server, and so does whether they are
+     an admin: the panel link is not a secret kept in the browser, it is a
+     door the server refuses to anyone whose Discord id is not listed. */
+
+  function renderSession(state) {
+    window.STORE_SESSION = state;
+
+    buyButtons.forEach(paintBuy);
+    renderNavAuth(state);
+    renderAdminLink(state);
+    renderMe(state);
+    refreshDeliveries();
+  }
+
+  /* The button top right. With a server behind the page it is the way in:
+     Login, which goes to Discord and comes back verified. Signed in it has
+     nothing left to say, so the name and avatar take its place. With no
+     server it stays the Discord link it has always been. */
+  function renderNavAuth(state) {
+    var btn = byId("navDiscord");
+    if (!btn) { return; }
+
+    if (!state || state.offline || !state.discordReady) {
+      btn.textContent = "Discord";
+      btn.href = primaryLink() || "#";
+      btn.target = "_blank";
+      btn.rel = "noopener";
+      btn.classList.remove("hidden");
+      return;
+    }
+
+    if (state.user) {
+      btn.classList.add("hidden");
+      return;
+    }
+
+    btn.textContent = "Login";
+    btn.href = "/auth/discord";
+    btn.removeAttribute("target");
+    btn.removeAttribute("rel");
+    btn.classList.remove("hidden");
+  }
+
+  function renderAdminLink(state) {
+    hide("adminLink");
+
+    var admin = cfg.admin;
+    var link = byId("adminLink");
+    if (!link || !admin || admin.enabled !== true) { return; }
+
+    link.href = isSet(admin.url) ? admin.url : "admin.html";
+    link.textContent = isSet(admin.label) ? admin.label : "Admin";
+
+    if (state && state.user && state.user.isAdmin) { show("adminLink"); }
+  }
+
+  function renderMe(state) {
+    var host = byId("meBox");
+    if (!host) { return; }
+
+    host.textContent = "";
+
+    if (!state || state.offline || !state.discordReady || !state.user) {
+      host.classList.add("hidden");
+      return;
+    }
+
+    var img = document.createElement("img");
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.src = state.user.avatar || "";
+
+    var out = el("button", "out", "sign out");
+    out.type = "button";
+    out.addEventListener("click", function () {
+      window.Session.logout(function () { window.location.reload(); });
+    });
+
+    host.appendChild(img);
+    host.appendChild(el("span", "who", state.user.username));
+    host.appendChild(out);
+    host.classList.remove("hidden");
+  }
+
+  /* The delivery button carries the count of threads with something new
+     in them, and opens the most recent one. */
+  function refreshDeliveries() {
+    var btn = byId("deliverBtn");
+    var fab = byId("chatFab");
+    var both = [btn, fab].filter(Boolean);
+    if (both.length === 0) { return; }
+
+    function hideBoth() {
+      both.forEach(function (n) { n.classList.add("hidden"); });
+    }
+
+    var state = window.STORE_SESSION;
+    if (!state || !state.user) { return hideBoth(); }
+
+    window.Session.api("/api/orders/mine").then(function (data) {
+      var orders = arr(data.orders);
+      if (orders.length === 0) { return hideBoth(); }
+
+      var unread = 0;
+      orders.forEach(function (o) { unread += Number(o.unreadForBuyer) || 0; });
+
+      both.forEach(function (node) {
+        node.textContent = "Open delivery";
+        if (unread > 0) { node.appendChild(el("span", "dot", unread)); }
+        node.onclick = function () { window.Chat.open(orders[0].id); };
+        node.classList.remove("hidden");
+      });
+    }).catch(hideBoth);
+  }
+
+  /* The setup hours no longer sit on the page. They are step two of the
+     checkout, built from the same booking config by checkout.js. */
+
+  /* ---------- vouches ----------
+     Rendered only from entries present in the config. An empty list takes
+     the section and its menu link off the page entirely. */
+
+  function vouchCard(v) {
+    var card = el("div", "vouch");
+
+    card.appendChild(el("p", "vouch-text", v.text));
+
+    var meta = el("div", "vouch-meta");
+    var hasMeta = false;
+
+    if (isSet(v.name)) {
+      if (isHttp(v.link)) {
+        var a = el("a", "who", v.name);
+        a.href = v.link.trim();
+        a.target = "_blank";
+        a.rel = "noopener";
+        meta.appendChild(a);
+      } else {
+        meta.appendChild(el("span", "who", v.name));
+      }
+      hasMeta = true;
+    }
+
+    if (isSet(v.plan)) {
+      meta.appendChild(el("span", "plan", v.plan));
+      hasMeta = true;
+    }
+
+    if (isSet(v.date)) {
+      meta.appendChild(el("span", "when", v.date));
+      hasMeta = true;
+    }
+
+    if (hasMeta) { card.appendChild(meta); }
+
+    return card;
+  }
+
+  function renderVouches() {
+    hide("vouches");
+    hide("vouchLink");
+
+    var list = arr(cfg.vouches).filter(function (v) { return v && isSet(v.text); });
+    var grid = byId("vouchGrid");
+    if (list.length === 0 || !grid) { return; }
+
+    set("vouchesTitle", function (node) {
+      node.textContent = isSet(cfg.vouchesTitle) ? cfg.vouchesTitle : "Vouches";
+    });
+
+    grid.textContent = "";
+    list.forEach(function (v) { grid.appendChild(vouchCard(v)); });
+
+    show("vouches");
+    show("vouchLink");
+  }
+
+  /* ---------- payment ---------- */
+
+  function renderPayment() {
+    var pay = cfg.payments || {};
+    var accepted = arr(pay.accepted);
+    var steps = arr(pay.steps);
+
+    if (accepted.length === 0 && steps.length === 0) {
+      hide("payment");
+      warn("payments has no methods and no steps — the Payment section was removed.");
+      return;
+    }
+
+    set("payHeadline", function (node) {
+      if (!isSet(pay.headline)) {
+        node.classList.add("hidden");
+        return;
+      }
+      node.textContent = pay.headline;
+    });
+
+    set("payList", function (list) {
+      list.textContent = "";
+      accepted.forEach(function (m) {
+        var li = el("li");
+        li.appendChild(el("b", null, m.name || ""));
+        if (isSet(m.note)) { li.appendChild(el("span", null, m.note)); }
+        list.appendChild(li);
+      });
+    });
+
+    set("paySteps", function (list) {
+      list.textContent = "";
+      steps.forEach(function (s) { list.appendChild(el("li", null, s)); });
+    });
+  }
+
+  /* ---------- media ----------
+     A file that is not on disk is skipped without a trace. If none of them
+     load, the section and its nav link are removed. */
+
+  function renderGallery() {
+    // Hidden until something actually loads, so a missing file can never
+    // leave an empty section or a dead link in the menu.
+    hide("media");
+    hide("mediaLink");
+
+    var shots = arr(cfg.gallery).filter(function (s) { return isSet(s.src); });
+    var grid = byId("shotGrid");
+    if (shots.length === 0 || !grid) { return; }
+
+    var loaded = 0;
+
+    shots.forEach(function (s) {
+      var img = new Image();
+      img.alt = isSet(s.caption) ? s.caption : "";
+      img.loading = "lazy";
+
+      img.onload = function () {
+        loaded += 1;
+        grid.appendChild(img);
+        show("media");
+        show("mediaLink");
+      };
+
+      img.src = s.src;
+    });
+
+    window.setTimeout(function () {
+      if (loaded === 0) {
+        warn("no gallery image loaded — the Media section stayed hidden.");
+      }
+    }, 4000);
+  }
+
+  /* ---------- terms ---------- */
+
+  function renderTerms() {
+    var rows = arr(cfg.tos);
+
+    if (rows.length === 0) {
+      hide("terms");
+      warn("tos is empty — the Terms section was removed.");
+      return;
+    }
+
+    set("tosIntro", function (node) {
+      if (!isSet(cfg.tosIntro)) {
+        node.classList.add("hidden");
+        return;
+      }
+      node.textContent = cfg.tosIntro;
+    });
+
+    set("tosList", function (list) {
+      list.textContent = "";
+      rows.forEach(function (row) {
+        var li = el("li");
+        li.appendChild(el("b", null, Array.isArray(row) ? row[0] : ""));
+        li.appendChild(document.createTextNode(Array.isArray(row) ? row[1] : ""));
+        list.appendChild(li);
+      });
+    });
+
+    set("tosOutro", function (node) {
+      if (!isSet(cfg.tosOutro)) {
+        node.classList.add("hidden");
+        return;
+      }
+      node.textContent = cfg.tosOutro;
+    });
+  }
+
+  /* ---------- boot ---------- */
+
+  applyHoliday();
+  initStuck();
+  initMenu();
+  renderCountdown();
+  renderPromo();
+  renderStrip();
+  renderShell();
+  wireLinks();
+  renderAbout();
+  renderPlans();
+  renderVouches();
+  renderPayment();
+  renderGallery();
+  renderTerms();
+
+  // Everything above has written its markup; reveal the page in one step
+  // rather than letting sections pop in as they render.
+  // Who is signed in arrives after the page is already on screen, so the
+  // header and the Buy buttons settle into their real state then.
+  if (window.Session) {
+    window.Session.load(renderSession);
+  } else {
+    warn("session.js did not load — buying falls back to the Discord link.");
+  }
+
+  function reveal() {
+    if (document.body.classList.contains("ready")) { return; }
+    document.body.classList.add("ready");
+    armRise();
+  }
+
+  /* Every visible section lifts in once, the moment it is near the viewport.
+     A browser without IntersectionObserver, or a visitor who asked for less
+     motion, gets the whole page shown at once. */
+  function armRise() {
+    var sections = [];
+    var all = document.querySelectorAll("main > section");
+
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].classList.contains("hidden")) { continue; }
+      if (all[i].id === "hero") { continue; }
+      all[i].setAttribute("data-rise", "");
+      sections.push(all[i]);
+    }
+
+    var still = window.matchMedia &&
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (still || !("IntersectionObserver" in window)) {
+      sections.forEach(function (s) { s.classList.add("in"); });
+      return;
+    }
+
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) { return; }
+        entry.target.classList.add("in");
+        seen.unobserve(entry.target);
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.06 });
+
+    sections.forEach(function (s) { seen.observe(s); });
+
+    /* A backstop. A tab that never gets a frame — in the background, or
+       throttled by the browser — gets no callback, and a section must never
+       be left invisible because of it. */
+    window.setTimeout(function () {
+      sections.forEach(function (s) {
+        if (s.classList.contains("in")) { return; }
+        var box = s.getBoundingClientRect();
+        if (box.top < window.innerHeight && box.bottom > 0) {
+          s.classList.add("in");
+          seen.unobserve(s);
+        }
+      });
+    }, 1200);
+  }
+
+  if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+    document.fonts.ready.then(reveal);
+    window.setTimeout(reveal, 900);   // never wait on a font that fails
+  } else {
+    reveal();
+  }
+
+  window.addEventListener("pagehide", function () {
+    if (snowStop) { snowStop(); }
+  });
+})();

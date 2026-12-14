@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel — HAZE BYPASS</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="theme-color" content="#0a0810">
+<link rel="icon" href="assets/mark.webp" type="image/webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/chat.css">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+
+<header class="adm-top">
+  <div class="adm-top-inner">
+    <a class="adm-back" href="index.html" title="Back to the site" aria-label="Back to the site">&#8592;</a>
+    <span class="name">HAZE BYPASS</span>
+    <span class="tag">Panel</span>
+    <span class="spacer"></span>
+    <select id="monthSel" style="width:auto"></select>
+    <button class="btn" id="exportBtn" type="button">Export</button>
+    <span class="me hidden" id="meBox"></span>
+  </div>
+</header>
+
+<div class="adm-wrap">
+
+  <p class="form-msg bad hidden" id="gateMsg"></p>
+
+  <div id="panelBody" class="hidden">
+
+    <h2 class="adm-sec">Open deliveries</h2>
+    <div class="deliveries" id="openList"></div>
+
+    <h2 class="adm-sec">Stats</h2>
+
+    <div class="tiles" id="tiles"></div>
+
+    <div class="panels">
+      <div class="panel">
+        <h3>Revenue by plan</h3>
+        <div class="bars" id="planBars"></div>
+      </div>
+      <div class="panel">
+        <h3>Revenue by method</h3>
+        <div class="bars" id="methodBars"></div>
+      </div>
+      <div class="panel">
+        <h3>Setup times by weekday</h3>
+        <div class="bars" id="dayBars"></div>
+      </div>
+    </div>
+
+    <h2 class="adm-sec">Every order</h2>
+
+    <div class="adm-bar">
+      <input type="search" id="searchIn" class="grow" placeholder="Search buyer, plan, method">
+      <select id="statusFilter" style="width:auto">
+        <option value="">all statuses</option>
+        <option value="open">open</option>
+        <option value="paid">paid</option>
+        <option value="delivered">delivered</option>
+        <option value="cancelled">cancelled</option>
+      </select>
+      <span class="hint" id="rowCount" style="margin:0"></span>
+    </div>
+
+    <div class="rows">
+      <table class="ledger">
+        <thead>
+          <tr>
+            <th>Opened</th>
+            <th>Buyer</th>
+            <th>Plan</th>
+            <th>Setup</th>
+            <th>Method</th>
+            <th>Price</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="ledgerBody"></tbody>
+      </table>
+    </div>
+
+    <p class="hint">
+      Revenue counts orders marked <strong>paid</strong> or <strong>delivered</strong>.
+      Orders and messages live in <strong>server/data/store.json</strong>; Export writes a
+      copy of the month you are looking at.
+    </p>
+
+  </div>
+
+</div>
+
+<script src="js/session.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
