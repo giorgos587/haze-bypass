@@ -7,6 +7,7 @@
 "use strict";
 
 const http = require("http");
+const crypto = require("crypto");
 
 const cfg = require("./config");
 const H = require("./lib/http");
@@ -16,9 +17,6 @@ const discord = require("./lib/discord");
 
 const store = new Store(cfg.dataDir);
 const sessions = new Sessions(resolveSecret(cfg.sessionSecret, cfg.dataDir), cfg.sessionDays);
-
-// OAuth state values waiting for their callback, with the time they were made.
-const pendingStates = new Map();
 
 // Open chat streams, by order id.
 const streams = new Map();
@@ -144,27 +142,43 @@ function routeAuthStart(req, res) {
       { "Content-Type": "text/plain; charset=utf-8" });
   }
 
-  const state = discord.newState();
-  pendingStates.set(state, Date.now());
+  H.send(res, 302, "", { Location: discord.authorizeUrl(cfg, makeState()) });
+}
 
-  // Forget anything that has been sitting unanswered for ten minutes.
-  const cutoff = Date.now() - 600000;
-  pendingStates.forEach((made, key) => {
-    if (made < cutoff) { pendingStates.delete(key); }
-  });
+/* The state is signed, not remembered.
 
-  H.send(res, 302, "", { Location: discord.authorizeUrl(cfg, state) });
+   Holding it in memory meant a restart between the redirect to Discord and
+   the trip back threw the sign-in away, and two replicas never agreed on
+   what was pending. A signature over a random value and the minute it was
+   made survives both, and still cannot be forged. */
+function makeState() {
+  const body = discord.newState() + "." + Date.now();
+  return body + "." + sessions.sign(body);
+}
+
+function stateIsOurs(state) {
+  if (typeof state !== "string") { return false; }
+
+  const parts = state.split(".");
+  if (parts.length !== 3) { return false; }
+
+  const made = Number(parts[1]);
+  if (!made || Date.now() - made > 600000) { return false; }
+
+  const want = sessions.sign(parts[0] + "." + parts[1]);
+  const a = Buffer.from(parts[2]);
+  const b = Buffer.from(want);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 async function routeAuthCallback(req, res, url) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
 
-  if (!code || !state || !pendingStates.has(state)) {
+  if (!code || !stateIsOurs(state)) {
     return H.send(res, 400, "Sign-in did not come back cleanly. Try again from the site.",
       { "Content-Type": "text/plain; charset=utf-8" });
   }
-  pendingStates.delete(state);
 
   try {
     const token = await discord.exchangeCode(cfg, code);
