@@ -481,6 +481,28 @@ function routePatchOrder(req, res, order) {
   });
 }
 
+/* The buyer's own way out. A delivery that has not been paid for is theirs
+   to drop; once it is paid or delivered only the seller moves it, so money
+   that changed hands cannot be undone from the chat. The seller sees the
+   reason as a line in the thread rather than as a thread that went quiet. */
+function routeCancelOrder(req, res, user, order) {
+  if (order.status === "cancelled") {
+    return H.fail(res, 409, "this delivery is already closed");
+  }
+  if (order.status !== "open") {
+    return H.fail(res, 409,
+      "this delivery is already " + order.status + " — ask the seller to close it");
+  }
+
+  const updated = store.updateOrder(order.id, { status: "cancelled" }, ["status"]);
+
+  const message = store.addMessage(order, user, "Closed by the buyer.", false, null);
+  pushMessage(order.id, message);
+  pushStatus(order.id, updated);
+
+  H.json(res, 200, { order: trimOrder(updated, false) });
+}
+
 function routeAdminOrders(req, res, url) {
   const month = url.searchParams.get("month") || "";
   const status = url.searchParams.get("status") || "";
@@ -568,7 +590,7 @@ const server = http.createServer((req, res) => {
       return routeAdminOrders(req, res, url);
     }
 
-    const match = /^\/api\/orders\/([A-Za-z0-9]+)(\/messages|\/stream|\/pictures|\/pictures\/[A-Za-z0-9.\-]+)?$/.exec(p);
+    const match = /^\/api\/orders\/([A-Za-z0-9]+)(\/messages|\/stream|\/cancel|\/pictures|\/pictures\/[A-Za-z0-9.\-]+)?$/.exec(p);
     if (match) {
       const order = store.order(match[1]);
       if (!order) { return H.fail(res, 404, "no such delivery"); }
@@ -589,6 +611,9 @@ const server = http.createServer((req, res) => {
       }
       if (tail === "/stream" && method === "GET") {
         return routeStream(req, res, user, order);
+      }
+      if (tail === "/cancel" && method === "POST") {
+        return routeCancelOrder(req, res, user, order);
       }
       if (tail === "/pictures" && method === "POST") {
         return routePostPicture(req, res, user, order);

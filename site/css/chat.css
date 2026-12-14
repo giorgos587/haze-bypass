@@ -522,3 +522,30 @@ body.chat-open .chat-fab { display: none; }
   font-size: 11px;
   color: var(--faint);
 }
+
+/* ---------- the buyer's own row ----------
+   Where the seller has the status buttons, the buyer has the state of the
+   delivery and, while it is open, the way out of it. */
+
+.chat-state {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+  align-self: center;
+  margin-right: auto;
+}
+
+.chat-st.danger {
+  border-color: #6a2f3a;
+  color: #e79aa6;
+  background: transparent;
+}
+.chat-st.danger:hover { border-color: #a8414f; color: #ffc3cc; }
+.chat-st.danger.armed {
+  background: #7d2f3a;
+  border-color: #a8414f;
+  color: #fff;
+}
+.chat-st.danger:disabled { opacity: 0.6; cursor: default; }

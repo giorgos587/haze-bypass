@@ -18,6 +18,7 @@
   var elClip = null;
   var elStatus = null;    // admin status row, empty for a buyer
   var elError = null;
+  var isAdminView = false;
 
   var current = null;     // the order being shown
   var source = null;      // EventSource
@@ -188,8 +189,9 @@
 
   function paintStatusRow(order, isAdmin) {
     elStatus.textContent = "";
-    elStatus.classList.toggle("hidden", !isAdmin);
-    if (!isAdmin) { return; }
+    elStatus.classList.remove("hidden");
+
+    if (!isAdmin) { return paintBuyerRow(order); }
 
     STATUS.forEach(function (s) {
       var b = el("button", "chat-st" + (order.status === s ? " on" : ""), s);
@@ -227,6 +229,58 @@
     });
   }
 
+  /* What the buyer gets instead of the seller's status buttons: the state
+     of the delivery, and while it is still open, the way out of it. The
+     button asks once, because a closed delivery does not reopen. */
+  function paintBuyerRow(order) {
+    if (order.status !== "open") {
+      elStatus.appendChild(el("span", "chat-state", "this delivery is " + order.status));
+      return;
+    }
+
+    var line = el("span", "chat-state", "delivery open");
+    elStatus.appendChild(line);
+
+    var drop = el("button", "chat-st danger", "Close this order");
+    drop.type = "button";
+
+    drop.addEventListener("click", function () {
+      if (drop.classList.contains("armed")) { return doCancel(order, drop); }
+
+      drop.classList.add("armed");
+      drop.textContent = "Sure? this cannot be undone";
+
+      window.setTimeout(function () {
+        if (!drop.parentNode) { return; }
+        drop.classList.remove("armed");
+        drop.textContent = "Close this order";
+      }, 6000);
+    });
+
+    elStatus.appendChild(drop);
+  }
+
+  function doCancel(order, drop) {
+    drop.disabled = true;
+    drop.textContent = "closing\u2026";
+    say("");
+
+    window.Session.api("/api/orders/" + order.id + "/cancel", {
+      method: "POST",
+      body: {}
+    }).then(function (data) {
+      current = Object.assign(current, data.order);
+      paintMeta(current);
+      paintStatusRow(current, false);
+      if (typeof onChange === "function") { onChange(current); }
+    }).catch(function (err) {
+      drop.disabled = false;
+      drop.classList.remove("armed");
+      drop.textContent = "Close this order";
+      say(err.message);
+    });
+  }
+
   function listen(orderId) {
     stopListening();
     if (!window.EventSource) { return; }
@@ -245,6 +299,9 @@
           current.price = patch.price;
           current.method = patch.method;
           paintMeta(current);
+          /* The seller closing or paying a delivery changes what the buyer
+             may still do with it, so the row under the title is redrawn. */
+          if (!isAdminView) { paintStatusRow(current, false); }
         }
       } catch (err) { /* malformed frame */ }
     });
@@ -350,6 +407,7 @@
         ? (current.user ? current.user.username : "Delivery")
         : "Delivery";
       paintMeta(current);
+      isAdminView = !!data.isAdmin;
       paintStatusRow(current, data.isAdmin);
 
       (current.messages || []).forEach(append);
