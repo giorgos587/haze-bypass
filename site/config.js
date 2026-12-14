@@ -129,7 +129,7 @@ window.STORE_CONFIG = {
           priceBefore: "",            // set it and the card shows the cut
           note: "one-time",
           badge: "MOST TAKEN",        // ribbon on the art panel, empty hides it
-          art: "media/haze-logo.png", // empty draws the plan name instead
+          art: "media/haze-banner.png", // empty draws the plan name instead
           dealEnds: "",               // "2026-12-25T23:59:00" runs a countdown
           features: ["All future updates", "Setup included"]
         },
@@ -141,7 +141,7 @@ window.STORE_CONFIG = {
           priceBefore: "",
           note: "30 days full access",
           badge: "",
-          art: "media/haze-logo.png",
+          art: "media/haze-banner.png",
           dealEnds: "",
           features: ["Setup included"]
         }
@@ -160,7 +160,7 @@ window.STORE_CONFIG = {
           priceBefore: "",
           note: "one-time",
           badge: "LIMITED SLOTS",
-          art: "media/haze-logo.png",
+          art: "media/haze-banner-wide.png",
           dealEnds: "",
           features: [
             "All future updates",
