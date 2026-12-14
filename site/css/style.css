@@ -1332,17 +1332,40 @@ footer {
 
 .plan-art {
   position: relative;
-  height: 146px;
+  height: 168px;
   flex: none;
   overflow: hidden;
-  background: #0a0810;
+  /* The logo sits on black of its own, so the panel meets it with the same
+     darkness instead of a seam. */
+  background: #050309;
   border-bottom: 1px solid var(--line);
 }
+/* The panel wears its own picture twice: blown up and blurred behind, so
+   a wide card fills with the same purple instead of black. */
+.plan-art.lit { background-size: 0 0; }   /* the element itself paints nothing */
+.plan-art.lit::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  background-image: inherit;
+  background-size: cover;
+  background-position: center;
+  filter: blur(30px) saturate(1.1);
+  opacity: 0.45;
+}
+/* The logo is painted on black of its own; screen drops that black out so
+   the card shows the glow and not a pasted square. */
+.plan-art.lit img { position: relative; mix-blend-mode: screen; }
+
+/* Contained, not cropped: the crown stays in the frame whatever the card
+   is wide. */
 .plan-art img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   display: block;
+  padding: 8px 0;
 }
 .plan-art.drawn {
   background:

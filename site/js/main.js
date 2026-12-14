@@ -534,6 +534,10 @@
       img.alt = "";
       img.src = plan.art;
       img.onerror = function () { art.removeChild(img); art.classList.add("drawn"); };
+      /* A second, blurred copy fills the panel behind the first, so a wide
+         card is not a small logo stranded in black. */
+      art.style.backgroundImage = "url(\"" + plan.art.replace(/"/g, "%22") + "\")";
+      art.classList.add("lit");
       art.appendChild(img);
     } else {
       art.classList.add("drawn");
