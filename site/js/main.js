@@ -104,6 +104,72 @@
     if (holiday.lights !== false) { hangLights(); }
     if (holiday.drift !== false) { show("drift"); }
     if (holiday.frost !== false) { show("frostLayer"); }
+    if (holiday.baubles !== false) { hangBaubles(); }
+    if (holiday.tree !== false) { plantTree(); }
+
+    if (holiday.caps !== false) {
+      document.documentElement.classList.add("caps");
+    }
+  }
+
+  /* Five baubles on strings of different lengths, spread across the top. */
+  function hangBaubles() {
+    var strip = byId("baubles");
+    if (!strip) { return; }
+
+    var spots = [
+      { left: 13, drop: 34, colour: "#e05c5c" },
+      { left: 29, drop: 58, colour: "#e8c46a" },
+      { left: 52, drop: 26, colour: "#6fd3a0" },
+      { left: 71, drop: 48, colour: "#6fb3e8" },
+      { left: 88, drop: 36, colour: "#8b5cf6" }
+    ];
+
+    strip.textContent = "";
+
+    spots.forEach(function (spot, i) {
+      var string = el("b");
+      string.style.left = spot.left + "%";
+      string.style.height = spot.drop + "px";
+      string.style.setProperty("--bauble", spot.colour);
+      string.style.animationDelay = (i * 0.45).toFixed(2) + "s";
+      strip.appendChild(string);
+    });
+
+    show("baubles");
+  }
+
+  /* The tree: three layers, a trunk, a star, and four lights on it. */
+  function plantTree() {
+    var root = byId("tree");
+    if (!root) { return; }
+
+    root.textContent = "";
+
+    var star = el("s", null, "★");
+    root.appendChild(star);
+
+    for (var i = 0; i < 3; i++) { root.appendChild(el("i")); }
+    root.appendChild(el("u"));
+
+    var dots = [
+      { left: 44, top: 26, colour: "#e8c46a" },
+      { left: 33, top: 50, colour: "#e05c5c" },
+      { left: 58, top: 58, colour: "#6fb3e8" },
+      { left: 46, top: 76, colour: "#6fd3a0" }
+    ];
+
+    dots.forEach(function (dot, i) {
+      var light = el("em");
+      light.style.left = dot.left + "%";
+      light.style.top = dot.top + "%";
+      light.style.background = dot.colour;
+      light.style.boxShadow = "0 0 7px " + dot.colour;
+      light.style.animationDelay = (i * 0.37).toFixed(2) + "s";
+      root.appendChild(light);
+    });
+
+    show("tree");
   }
 
   /* The garland. Bulbs are placed evenly across the strip and each one is

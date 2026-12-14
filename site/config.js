@@ -54,6 +54,9 @@ window.STORE_CONFIG = {
     lights: true,          // γιρλάντα με λαμπάκια κάτω από το header
     drift: true,           // χιόνι καθισμένο στο κάτω μέρος του hero
     frost: true,           // παγωνιά στις γωνίες της σελίδας
+    baubles: true,         // μπάλες κρεμασμένες από το header
+    caps: true,            // χιόνι καθισμένο πάνω στις κάρτες
+    tree: true,            // δεντράκι στη γωνία του hero
 
     countdownTo: "2026-12-25T00:00:00",
     countdownLabel: "until Christmas",

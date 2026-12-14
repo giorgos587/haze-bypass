@@ -657,6 +657,129 @@ h2.sec {
     radial-gradient(90% 60% at 50% 100%, rgba(120, 140, 220, 0.06), transparent 65%);
 }
 
+/* Baubles on short strings under the header, swinging a little. */
+.baubles {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 120px;
+  z-index: 40;
+  pointer-events: none;
+}
+.baubles b {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  background: #2a2338;
+  transform-origin: top center;
+  animation: swing 5.5s ease-in-out infinite;
+}
+.baubles b::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -13px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.55), transparent 42%),
+              var(--bauble, #8b5cf6);
+  box-shadow: 0 0 10px var(--bauble, #8b5cf6);
+}
+
+@keyframes swing {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg); }
+}
+
+/* Snow sitting on the top edge of the cards. */
+html.caps .plan,
+html.caps .vouch,
+html.caps .pay {
+  position: relative;
+}
+html.caps .plan::after,
+html.caps .vouch::after,
+html.caps .pay::after {
+  content: "";
+  position: absolute;
+  width: auto;
+  left: -1px;
+  right: -1px;
+  top: -7px;
+  height: 15px;
+  pointer-events: none;
+  border-radius: 9px 9px 4px 4px;
+  background:
+    radial-gradient(16px 11px at 9% 100%, rgba(240, 238, 250, 0.95), transparent 70%),
+    radial-gradient(21px 13px at 27% 100%, rgba(240, 238, 250, 0.95), transparent 70%),
+    radial-gradient(17px 11px at 45% 100%, rgba(240, 238, 250, 0.95), transparent 70%),
+    radial-gradient(22px 13px at 64% 100%, rgba(240, 238, 250, 0.95), transparent 70%),
+    radial-gradient(16px 11px at 81% 100%, rgba(240, 238, 250, 0.95), transparent 70%),
+    radial-gradient(19px 12px at 95% 100%, rgba(240, 238, 250, 0.95), transparent 70%),
+    linear-gradient(180deg, transparent 30%, rgba(240, 238, 250, 0.9) 100%);
+}
+
+/* A small tree in the corner of the hero, drawn in CSS. */
+.tree {
+  position: absolute;
+  right: 42px;
+  bottom: 26px;
+  width: 74px;
+  height: 104px;
+  pointer-events: none;
+  z-index: 1;
+}
+.tree i {
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-left: 26px solid transparent;
+  border-right: 26px solid transparent;
+  border-bottom: 34px solid #1f5e3f;
+  margin-left: -26px;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5));
+}
+.tree i:nth-child(1) { top: 2px; transform: scale(0.72); }
+.tree i:nth-child(2) { top: 26px; transform: scale(0.88); }
+.tree i:nth-child(3) { top: 52px; }
+.tree u {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 10px;
+  height: 16px;
+  margin-left: -5px;
+  background: #3b2a1c;
+}
+.tree s {
+  position: absolute;
+  left: 50%;
+  top: -9px;
+  margin-left: -7px;
+  color: #e8c46a;
+  font-size: 15px;
+  line-height: 1;
+  text-decoration: none;
+  text-shadow: 0 0 9px rgba(232, 196, 106, 0.8);
+  animation: bulb 3.4s ease-in-out infinite;
+}
+.tree em {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  animation: bulb 2.8s ease-in-out infinite;
+}
+
+@media (max-width: 860px) {
+  .tree { display: none; }
+  .baubles { height: 92px; }
+}
+
 /* A sprig beside every section heading. */
 html.holiday h2.sec::before {
   content: "\2745";
