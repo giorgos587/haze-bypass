@@ -196,6 +196,20 @@ async function routeAuthCallback(req, res, url) {
   }
 }
 
+/* The last few orders that were actually paid or delivered, for the notice
+   in the corner of the page. Plan and age only: no id, no name, no avatar,
+   nothing that points at a buyer. An empty list means an empty corner —
+   the page never invents one. */
+function routeRecent(req, res) {
+  const out = store.allOrders()
+    .filter((o) => cfg.earning.indexOf(o.status) !== -1)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, 8)
+    .map((o) => ({ plan: o.plan, at: o.createdAt }));
+
+  H.json(res, 200, { recent: out });
+}
+
 function routeMe(req, res) {
   const user = currentUser(req);
   H.json(res, 200, {
@@ -423,6 +437,7 @@ const server = http.createServer((req, res) => {
     const user = currentUser(req);
 
     if (p === "/api/me" && method === "GET") { return routeMe(req, res); }
+    if (p === "/api/recent" && method === "GET") { return routeRecent(req, res); }
     if (p === "/api/logout" && method === "POST") { return routeLogout(req, res); }
 
     if (!user) { return H.fail(res, 401, "verify with Discord first"); }

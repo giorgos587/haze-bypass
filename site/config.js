@@ -15,6 +15,39 @@ window.STORE_CONFIG = {
   // Hero line. From the About post.
   tagline: "A private project focused on reliability, performance and security.",
 
+  // --- hero headline ----------------------------------------------------
+  // Two lines, the second carrying a highlighted tail. Leave `lead` empty
+  // and the old single-word hero comes back.
+  headline: {
+    lead: "Your bypass,",
+    rest: "built and set up",
+    accent: "by hand."
+  },
+
+  // --- trust strip ------------------------------------------------------
+  // Four cells under the hero. An empty list hides the strip.
+  // Write only what is true: a number you cannot back up is a lie printed
+  // in 24px, and the first buyer who counts will catch it.
+  trust: [
+    { value: "Setup", label: "included with every plan" },
+    { value: "Direct", label: "delivery over chat" },
+    { value: "Private", label: "access, not open to all" },
+    { value: "Updates", label: "for the lifetime plans" }
+  ],
+
+  // --- promo tiles ------------------------------------------------------
+  // Three short cards under the strip. An empty list hides the row.
+  tiles: [
+    { title: "Christmas drop", text: "Holiday pricing while the countdown runs.", tag: "SEASON" },
+    { title: "Setup on call", text: "Pick an hour at checkout and I walk you through it.", tag: "SETUP" },
+    { title: "Private build", text: "Limited slots, stronger bypass, more options.", tag: "PRIVATE" }
+  ],
+
+  // --- recent purchase notice -------------------------------------------
+  // Shows real orders only, read from the server, never a name.
+  // false switches it off entirely.
+  recent: true,
+
   // [unset] game name in the top strip. Empty hides that item.
   target: "",
 

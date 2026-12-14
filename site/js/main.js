@@ -356,7 +356,29 @@
       probe.src = brand.heroBackdrop;
     });
 
-    set("heroTitle", function (node) { node.textContent = name; });
+    /* Two-line headline when the config carries one, with the tail of the
+       second line picked out. Without it, the product name stands alone as
+       it did before. */
+    set("heroTitle", function (node) {
+      var head = cfg.headline || {};
+      node.textContent = "";
+
+      if (!isSet(head.lead)) {
+        node.textContent = name;
+        return;
+      }
+
+      node.appendChild(document.createTextNode(head.lead));
+
+      var second = el("span", "accent-line");
+      if (isSet(head.rest)) {
+        second.appendChild(document.createTextNode(head.rest + " "));
+      }
+      if (isSet(head.accent)) {
+        second.appendChild(el("span", "accent-word", head.accent));
+      }
+      node.appendChild(second);
+    });
 
     set("heroLead", function (node) {
       if (!isSet(cfg.tagline)) {
@@ -715,6 +737,118 @@
   /* The setup hours no longer sit on the page. They are step two of the
      checkout, built from the same booking config by checkout.js. */
 
+  /* ---------- trust strip and tiles ---------- */
+
+  function renderTrust() {
+    var root = byId("trust");
+    if (!root) { return; }
+
+    var cells = arr(cfg.trust).filter(function (c) {
+      return c && isSet(c.value);
+    });
+
+    if (cells.length === 0) {
+      root.classList.add("hidden");
+      warn("config.trust is empty — the strip under the hero stayed off.");
+      return;
+    }
+
+    root.textContent = "";
+    cells.forEach(function (c) {
+      var cell = el("div", "cell");
+      cell.appendChild(el("span", "v", c.value));
+      if (isSet(c.label)) { cell.appendChild(el("span", "l", c.label)); }
+      root.appendChild(cell);
+    });
+
+    root.classList.remove("hidden");
+  }
+
+  function renderTiles() {
+    var root = byId("tiles");
+    if (!root) { return; }
+
+    var tiles = arr(cfg.tiles).filter(function (t) {
+      return t && isSet(t.title);
+    });
+
+    if (tiles.length === 0) {
+      root.classList.add("hidden");
+      return;
+    }
+
+    root.textContent = "";
+    tiles.forEach(function (t) {
+      var card = el("div", "tile");
+      if (isSet(t.tag)) { card.appendChild(el("span", "tag", t.tag)); }
+      card.appendChild(el("h3", null, t.title));
+      if (isSet(t.text)) { card.appendChild(el("p", null, t.text)); }
+      root.appendChild(card);
+    });
+
+    root.classList.remove("hidden");
+  }
+
+  /* ---------- the purchase notice ----------
+
+     Fed by /api/recent, which returns orders that were actually paid or
+     delivered — plan and time, never a buyer. No orders, no notice: the
+     corner stays empty rather than showing something invented. */
+
+  function renderRecent() {
+    var root = byId("recent");
+    if (!root || cfg.recent === false) { return; }
+
+    fetch("/api/recent", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var list = data ? arr(data.recent) : [];
+        if (list.length === 0) { return; }
+        cycleRecent(root, list);
+      })
+      .catch(function () { /* offline or static preview: no notice */ });
+  }
+
+  function cycleRecent(root, list) {
+    var at = 0;
+
+    function show_() {
+      var item = list[at % list.length];
+      at += 1;
+
+      root.textContent = "";
+
+      var mark = el("div", "mark", "✔");
+      var body = el("div", "what");
+      body.appendChild(document.createTextNode("Someone picked up " + item.plan));
+      body.appendChild(el("span", "when", ago(item.at)));
+
+      root.appendChild(mark);
+      root.appendChild(body);
+      root.classList.remove("hidden");
+
+      window.setTimeout(function () { root.classList.add("up"); }, 40);
+      window.setTimeout(function () { root.classList.remove("up"); }, 6500);
+    }
+
+    window.setTimeout(show_, 4000);
+    window.setInterval(show_, 17000);
+  }
+
+  function ago(iso) {
+    var then = new Date(iso).getTime();
+    if (isNaN(then)) { return ""; }
+
+    var mins = Math.max(1, Math.round((Date.now() - then) / 60000));
+    if (mins < 60) { return mins + " min ago"; }
+
+    var hours = Math.round(mins / 60);
+    if (hours < 24) { return hours + (hours === 1 ? " hour ago" : " hours ago"); }
+
+    var days = Math.round(hours / 24);
+    return days + (days === 1 ? " day ago" : " days ago");
+  }
+
   /* ---------- vouches ----------
      Rendered only from entries present in the config. An empty list takes
      the section and its menu link off the page entirely. */
@@ -899,6 +1033,9 @@
   wireLinks();
   renderAbout();
   renderPlans();
+  renderTrust();
+  renderTiles();
+  renderRecent();
   renderVouches();
   renderPayment();
   renderGallery();
