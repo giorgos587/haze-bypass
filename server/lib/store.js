@@ -137,7 +137,7 @@ class Store {
 
   /* ---------- messages ---------- */
 
-  addMessage(order, author, text, fromStaff) {
+  addMessage(order, author, text, fromStaff, picture) {
     const message = {
       id: newId("m"),
       orderId: order.id,
@@ -146,6 +146,9 @@ class Store {
       avatar: author.avatar || "",
       staff: !!fromStaff,
       text: text,
+      /* A picture is the stored file's name and its type, nothing more.
+         The bytes live beside the store, not inside it. */
+      picture: picture ? { file: picture.file, type: picture.type } : null,
       at: nowIso()
     };
 

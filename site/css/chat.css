@@ -480,3 +480,45 @@ body.chat-open .chat-fab { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .chat { box-shadow: none; }
 }
+
+/* ---------- pictures in the thread ----------
+   A buyer sends the shot of the paysafecard slip or the transfer. The clip
+   sits left of the box, the shot sits inside the bubble, and a click opens
+   it full size in its own tab. */
+
+.chat-file { display: none; }
+
+.chat-clip {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-self: flex-end;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-clip:hover { border-color: var(--line-hi); color: var(--ink); }
+.chat-clip:disabled { opacity: 0.5; cursor: default; }
+
+.msg-shot {
+  display: block;
+  margin-top: 8px;
+  max-width: 240px;
+  max-height: 260px;
+  width: auto;
+  height: auto;
+  border: 1px solid var(--line);
+  cursor: zoom-in;
+  background: #0a0810;
+}
+.msg-shot:hover { border-color: var(--line-hi); }
+
+.chat-upload {
+  margin: 6px 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+}

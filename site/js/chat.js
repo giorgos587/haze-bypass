@@ -14,6 +14,8 @@
   var elList = null;
   var elInput = null;
   var elSend = null;
+  var elFile = null;
+  var elClip = null;
   var elStatus = null;    // admin status row, empty for a buyer
   var elError = null;
 
@@ -62,12 +64,43 @@
     elSend = el("button", "btn btn-primary chat-send", "Send");
     elSend.type = "submit";
 
+    /* The way a paysafecard slip or a transfer screen gets into the thread.
+       The input itself stays hidden; the clip is what they click. */
+    elFile = document.createElement("input");
+    elFile.type = "file";
+    elFile.className = "chat-file";
+    elFile.accept = "image/png,image/jpeg,image/webp";
+
+    elClip = el("button", "chat-clip", "\uD83D\uDCCE");
+    elClip.type = "button";
+    elClip.title = "Send a picture";
+    elClip.addEventListener("click", function () { elFile.click(); });
+
+    elFile.addEventListener("change", function () {
+      if (elFile.files && elFile.files[0]) { sendPicture(elFile.files[0]); }
+      elFile.value = "";
+    });
+
+    foot.appendChild(elClip);
+    foot.appendChild(elFile);
     foot.appendChild(elInput);
     foot.appendChild(elSend);
 
     foot.addEventListener("submit", function (e) {
       e.preventDefault();
       send();
+    });
+
+    elInput.addEventListener("paste", function (e) {
+      var items = e.clipboardData && e.clipboardData.items;
+      if (!items) { return; }
+      for (var i = 0; i < items.length; i += 1) {
+        if (items[i].type && items[i].type.indexOf("image/") === 0) {
+          var file = items[i].getAsFile();
+          if (file) { e.preventDefault(); sendPicture(file); }
+          return;
+        }
+      }
     });
 
     elInput.addEventListener("keydown", function (e) {
@@ -117,7 +150,21 @@
     top.appendChild(el("span", "msg-when", prettyWhen(m.at)));
 
     body.appendChild(top);
-    body.appendChild(el("p", "msg-text", m.text));
+    if (m.text) { body.appendChild(el("p", "msg-text", m.text)); }
+
+    if (m.picture && m.picture.file) {
+      var shot = document.createElement("img");
+      shot.className = "msg-shot";
+      shot.alt = "picture sent in this delivery";
+      shot.loading = "lazy";
+      shot.src = "/api/orders/" + m.orderId + "/pictures/" + m.picture.file;
+      shot.addEventListener("click", function () { window.open(shot.src, "_blank", "noopener"); });
+      shot.addEventListener("error", function () {
+        shot.parentNode && shot.parentNode.replaceChild(
+          el("p", "msg-text", "the picture could not be loaded"), shot);
+      });
+      body.appendChild(shot);
+    }
 
     row.appendChild(img);
     row.appendChild(body);
@@ -232,6 +279,56 @@
     }).catch(function (err) {
       say(err.message);
       elSend.disabled = false;
+    });
+  }
+
+  /* The bytes go up raw with the type the browser read off the file; the
+     server reads the first bytes itself and refuses anything that is not a
+     picture, so nothing here is trusted on the other side. The text box, if
+     it has something in it, rides along as the caption. */
+  function sendPicture(file) {
+    if (!current || !file) { return; }
+
+    if (file.size > 6 * 1024 * 1024) {
+      say("that picture is over 6 MB — take a smaller shot or crop it");
+      return;
+    }
+
+    var caption = elInput.value.trim().slice(0, 200);
+    var waiting = el("p", "chat-upload", "sending the picture\u2026");
+    elList.appendChild(waiting);
+    elList.scrollTop = elList.scrollHeight;
+
+    elClip.disabled = true;
+    elSend.disabled = true;
+    say("");
+
+    var done = function () {
+      elClip.disabled = false;
+      elSend.disabled = false;
+      if (waiting.parentNode) { waiting.parentNode.removeChild(waiting); }
+    };
+
+    fetch("/api/orders/" + current.id + "/pictures", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        "X-Caption": caption.replace(/[^\x20-\x7e]/g, "")
+      },
+      body: file
+    }).then(function (res) {
+      return res.json().then(function (data) {
+        if (!res.ok) { throw new Error(data.error || "the upload was refused"); }
+        return data;
+      });
+    }).then(function (data) {
+      done();
+      if (caption) { elInput.value = ""; }
+      append(data.message);
+    }).catch(function (err) {
+      done();
+      say(err.message);
     });
   }
 

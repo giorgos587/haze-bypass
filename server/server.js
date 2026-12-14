@@ -8,6 +8,8 @@
 
 const http = require("http");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 
 const cfg = require("./config");
 const H = require("./lib/http");
@@ -303,6 +305,114 @@ function canSee(order, user) {
   return order.userId === user.id || isAdmin(user);
 }
 
+/* ---------- pictures ----------
+
+   A buyer sends the shot of the paysafecard slip or the transfer, which is
+   the whole evidence of a payment, so it is written to the volume beside
+   the store rather than kept in memory or pasted into the thread as text.
+
+   The type is not taken from the request: the first bytes are read and the
+   file is only written if they are a PNG, a JPEG or a WEBP. The name is
+   generated here, so nothing a client sends ever becomes a path. */
+
+const PICTURE_DIR = path.join(cfg.dataDir, "pictures");
+
+function sniff(buf) {
+  if (buf.length > 8 &&
+      buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { type: "image/png", ext: "png" };
+  }
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { type: "image/jpeg", ext: "jpg" };
+  }
+  if (buf.length > 12 &&
+      buf.slice(0, 4).toString("latin1") === "RIFF" &&
+      buf.slice(8, 12).toString("latin1") === "WEBP") {
+    return { type: "image/webp", ext: "webp" };
+  }
+  return null;
+}
+
+function routePostPicture(req, res, user, order) {
+  if (store.recentMessageCount(user.id) >= cfg.maxMessagesPerMinute) {
+    return H.fail(res, 429, "slow down a moment");
+  }
+
+  const chunks = [];
+  let size = 0;
+  let stopped = false;
+
+  req.on("data", (chunk) => {
+    if (stopped) { return; }
+    size += chunk.length;
+    if (size > cfg.maxPictureBytes) {
+      stopped = true;
+      req.destroy();
+      return H.fail(res, 413, "picture too large, 6 MB is the limit");
+    }
+    chunks.push(chunk);
+  });
+
+  req.on("error", () => {
+    if (!stopped) { stopped = true; H.fail(res, 400, "upload broke off"); }
+  });
+
+  req.on("end", () => {
+    if (stopped) { return; }
+
+    const body = Buffer.concat(chunks);
+    if (body.length === 0) { return H.fail(res, 400, "empty upload"); }
+
+    const kind = sniff(body);
+    if (!kind || cfg.pictureTypes.indexOf(kind.type) === -1) {
+      return H.fail(res, 415, "only png, jpeg and webp pictures");
+    }
+
+    const name = order.id + "-" + Date.now().toString(36) +
+                 Math.random().toString(36).slice(2, 8) + "." + kind.ext;
+
+    try {
+      fs.mkdirSync(PICTURE_DIR, { recursive: true });
+      fs.writeFileSync(path.join(PICTURE_DIR, name), body);
+    } catch (e) {
+      console.error("[pictures] " + e.message);
+      return H.fail(res, 500, "could not store the picture");
+    }
+
+    const caption = String(req.headers["x-caption"] || "").slice(0, 200);
+    const staff = isAdmin(user);
+    const message = store.addMessage(order, user, caption, staff,
+      { file: name, type: kind.type });
+
+    pushMessage(order.id, message);
+    H.json(res, 201, { message: message });
+  });
+}
+
+/* The bytes come back only to the two people the order belongs to, and the
+   browser is told not to guess at the type. */
+function routeGetPicture(req, res, order, file) {
+  const known = order.messages.some((m) => m.picture && m.picture.file === file);
+  if (!known) { return H.fail(res, 404, "no such picture"); }
+
+  const full = path.join(PICTURE_DIR, path.basename(file));
+  fs.readFile(full, (err, data) => {
+    if (err) { return H.fail(res, 404, "the picture is no longer stored"); }
+
+    const type = file.slice(-4) === ".png" ? "image/png"
+               : file.slice(-5) === ".webp" ? "image/webp"
+               : "image/jpeg";
+
+    H.send(res, 200, data, {
+      "Content-Type": type,
+      "Content-Length": data.length,
+      "Cache-Control": "private, max-age=86400",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox"
+    });
+  });
+}
+
 function routePostMessage(req, res, user, order) {
   H.readJson(req, cfg.maxMessageChars + 512, (err, body) => {
     if (err) { return H.fail(res, 400, err.message); }
@@ -458,7 +568,7 @@ const server = http.createServer((req, res) => {
       return routeAdminOrders(req, res, url);
     }
 
-    const match = /^\/api\/orders\/([A-Za-z0-9]+)(\/messages|\/stream)?$/.exec(p);
+    const match = /^\/api\/orders\/([A-Za-z0-9]+)(\/messages|\/stream|\/pictures|\/pictures\/[A-Za-z0-9.\-]+)?$/.exec(p);
     if (match) {
       const order = store.order(match[1]);
       if (!order) { return H.fail(res, 404, "no such delivery"); }
@@ -479,6 +589,12 @@ const server = http.createServer((req, res) => {
       }
       if (tail === "/stream" && method === "GET") {
         return routeStream(req, res, user, order);
+      }
+      if (tail === "/pictures" && method === "POST") {
+        return routePostPicture(req, res, user, order);
+      }
+      if (tail.indexOf("/pictures/") === 0 && method === "GET") {
+        return routeGetPicture(req, res, order, tail.slice(10));
       }
     }
 

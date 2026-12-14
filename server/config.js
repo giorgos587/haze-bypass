@@ -69,6 +69,11 @@ module.exports = {
   statuses: ["open", "paid", "delivered", "cancelled"],
   earning: ["paid", "delivered"],
 
+  // Pictures in the chat: proof of a paysafecard code or a transfer.
+  // Only these three types are written, and only up to this many bytes.
+  maxPictureBytes: 6 * 1024 * 1024,
+  pictureTypes: ["image/png", "image/jpeg", "image/webp"],
+
   // Chat limits, per message and per minute, so one buyer cannot flood it.
   maxMessageChars: 2000,
   maxMessagesPerMinute: 30,
