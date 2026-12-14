@@ -43,6 +43,15 @@ window.STORE_CONFIG = {
     { title: "Private build", text: "Limited slots, stronger bypass, more options.", tag: "PRIVATE" }
   ],
 
+  // --- shop strip -------------------------------------------------------
+  // The band above the plans. The cheapest price and the biggest cut are
+  // computed from the plans themselves, so they can never drift from what
+  // the cards actually say. These two are yours; empty hides the cell.
+  shopStrip: {
+    delivery: "On call",
+    support: "Discord"
+  },
+
   // --- recent purchase notice -------------------------------------------
   // Shows real orders only, read from the server, never a name.
   // false switches it off entirely.
@@ -117,8 +126,11 @@ window.STORE_CONFIG = {
           key: "lifetime",            // must match a plan in server/config.js
           name: "Lifetime",
           price: "40",
-          priceBefore: "",
+          priceBefore: "",            // set it and the card shows the cut
           note: "one-time",
+          badge: "MOST TAKEN",        // ribbon on the art panel, empty hides it
+          art: "",                    // assets/something.png, empty draws the name
+          dealEnds: "",               // "2026-12-25T23:59:00" runs a countdown
           features: ["All future updates", "Setup included"]
         },
         {
@@ -128,6 +140,9 @@ window.STORE_CONFIG = {
           price: "20",
           priceBefore: "",
           note: "30 days full access",
+          badge: "",
+          art: "",
+          dealEnds: "",
           features: ["Setup included"]
         }
       ]
@@ -144,6 +159,9 @@ window.STORE_CONFIG = {
           price: "60",
           priceBefore: "",
           note: "one-time",
+          badge: "LIMITED SLOTS",
+          art: "",
+          dealEnds: "",
           features: [
             "All future updates",
             "More unique options",

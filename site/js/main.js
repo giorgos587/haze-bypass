@@ -486,31 +486,151 @@
 
   /* ---------- plans ---------- */
 
+  /* A shop card: an art panel on top with its ribbon, then the name, the
+     features, and a foot holding the price and the button. Everything on
+     it comes out of the plan's own entry; nothing is drawn that the config
+     did not ask for. */
   function planCard(plan) {
-    var card = el("div", "plan");
+    var card = el("div", "plan shop");
 
-    card.appendChild(el("div", "plan-name", plan.name || plan.id || ""));
+    card.appendChild(planArt(plan));
 
-    var symbol = isSet(cfg.currency) ? cfg.currency : "";
-    var price = el("div", "plan-price");
-    price.appendChild(document.createTextNode(symbol + (isSet(plan.price) ? plan.price : "")));
-    if (isSet(plan.priceBefore)) {
-      price.appendChild(el("span", "was", symbol + plan.priceBefore));
-    }
-    card.appendChild(price);
-
-    if (isSet(plan.note)) { card.appendChild(el("div", "plan-note", plan.note)); }
+    var body = el("div", "plan-body");
+    body.appendChild(el("div", "plan-name", plan.name || plan.id || ""));
+    if (isSet(plan.note)) { body.appendChild(el("div", "plan-note", plan.note)); }
 
     var feats = arr(plan.features);
     if (feats.length) {
       var ul = el("ul");
       feats.forEach(function (f) { ul.appendChild(el("li", null, f)); });
-      card.appendChild(ul);
+      body.appendChild(ul);
+    }
+    card.appendChild(body);
+
+    var foot = el("div", "plan-foot");
+
+    var symbol = isSet(cfg.currency) ? cfg.currency : "";
+    var price = el("div", "plan-price");
+    price.appendChild(el("span", "from", "from"));
+    price.appendChild(document.createTextNode(symbol + (isSet(plan.price) ? plan.price : "")));
+    if (isSet(plan.priceBefore)) {
+      price.appendChild(el("span", "was", symbol + plan.priceBefore));
+    }
+    foot.appendChild(price);
+    foot.appendChild(buyControl(plan));
+
+    card.appendChild(foot);
+    return card;
+  }
+
+  /* The panel at the top of a card. An image if the plan names one, the
+     plan's own name drawn large if it does not, and over it the ribbon,
+     the cut, and the countdown. */
+  function planArt(plan) {
+    var art = el("div", "plan-art");
+
+    if (isSet(plan.art)) {
+      var img = new Image();
+      img.alt = "";
+      img.src = plan.art;
+      img.onerror = function () { art.removeChild(img); art.classList.add("drawn"); };
+      art.appendChild(img);
+    } else {
+      art.classList.add("drawn");
+      art.appendChild(el("span", "plan-art-word", plan.name || ""));
     }
 
-    card.appendChild(buyControl(plan));
+    if (isSet(plan.badge)) { art.appendChild(el("span", "plan-ribbon", plan.badge)); }
 
-    return card;
+    var tags = el("div", "plan-tags");
+
+    var cut = percentOff(plan);
+    if (cut) { tags.appendChild(el("span", "tag-off", "\u2212" + cut + "% OFF")); }
+
+    if (isSet(plan.dealEnds)) {
+      var clock = el("span", "tag-clock");
+      if (armDeal(clock, plan.dealEnds)) { tags.appendChild(clock); }
+    }
+
+    if (tags.childNodes.length) { art.appendChild(tags); }
+    return art;
+  }
+
+  /* Whole percent off, only when both prices are real numbers and the old
+     one is actually higher. A cut that does not add up is not shown. */
+  function percentOff(plan) {
+    var now = Number(String(plan.price).replace(",", "."));
+    var was = Number(String(plan.priceBefore).replace(",", "."));
+    if (!isFinite(now) || !isFinite(was) || was <= now || was <= 0) { return 0; }
+    return Math.round((1 - now / was) * 100);
+  }
+
+  /* The countdown on a card. Returns false when the date is unreadable or
+     already past, and the tag is left off rather than showing zeros. */
+  function armDeal(node, ends) {
+    var at = new Date(ends).getTime();
+    if (isNaN(at)) {
+      warn("a plan's dealEnds is not a date the browser understands.");
+      return false;
+    }
+    if (at <= Date.now()) { return false; }
+
+    function tick() {
+      var left = at - Date.now();
+      if (left <= 0) {
+        node.parentNode && node.parentNode.removeChild(node);
+        window.clearInterval(timer);
+        return;
+      }
+      var s = Math.floor(left / 1000);
+      var d = Math.floor(s / 86400);
+      var h = Math.floor((s % 86400) / 3600);
+      var m = Math.floor((s % 3600) / 60);
+      var sec = s % 60;
+      node.textContent = (d > 0 ? d + "d " : "") + p2(h) + ":" + p2(m) + ":" + p2(sec);
+    }
+
+    function p2(n) { return n < 10 ? "0" + n : String(n); }
+
+    tick();
+    var timer = window.setInterval(tick, 1000);
+    return true;
+  }
+
+  /* The band above the plans. The cheapest price and the biggest cut are
+     read off the plans, so the band cannot claim what the cards do not. */
+  function shopStrip() {
+    var strip = cfg.shopStrip || {};
+    var symbol = isSet(cfg.currency) ? cfg.currency : "";
+
+    var cheapest = null;
+    var biggest = 0;
+
+    arr(cfg.planGroups).forEach(function (g) {
+      arr(g.plans).forEach(function (p) {
+        var n = Number(String(p.price).replace(",", "."));
+        if (isFinite(n) && (cheapest === null || n < cheapest)) { cheapest = n; }
+        var cut = percentOff(p);
+        if (cut > biggest) { biggest = cut; }
+      });
+    });
+
+    var cells = [];
+    if (cheapest !== null) { cells.push(["From", symbol + cheapest]); }
+    if (biggest > 0) { cells.push(["Up to", "\u2212" + biggest + "% off"]); }
+    if (isSet(strip.delivery)) { cells.push(["Delivery", strip.delivery]); }
+    if (isSet(strip.support)) { cells.push(["Support", strip.support]); }
+
+    if (cells.length === 0) { return null; }
+
+    var row = el("div", "shop-strip");
+    cells.forEach(function (pair) {
+      var cell = el("div", "scell");
+      cell.appendChild(el("span", "k", pair[0]));
+      cell.appendChild(el("span", "v", pair[1]));
+      row.appendChild(cell);
+    });
+    return row;
   }
 
   /* ---------- buying ----------
@@ -597,6 +717,9 @@
 
     set("planGroups", function (root) {
       root.textContent = "";
+
+      var strip = shopStrip();
+      if (strip) { root.appendChild(strip); }
 
       groups.forEach(function (g) {
         var plans = arr(g.plans);
