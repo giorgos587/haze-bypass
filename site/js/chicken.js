@@ -176,6 +176,20 @@
       if (i <= at && !(hit && i === at)) { lane.classList.add("past"); }
       if (hit && i === at) { lane.classList.add("hit"); }
 
+      /* The lane the next step would land on. */
+      if (!hit && i === at + 1) { lane.classList.add("next"); }
+
+      /* Traffic in the lanes still ahead, each on its own clock, so the
+         road looks alive rather than frozen while the player thinks.
+         Nothing here decides anything: it is scenery, and it stops on the
+         lane that has already been crossed. */
+      if (i > at && !hit) {
+        var traffic = el("span", "ck-traffic", i % 3 === 0 ? "\uD83D\uDE8C" : "\uD83D\uDE99");
+        traffic.style.animationDuration = (2.4 + (i % 5) * 0.55).toFixed(2) + "s";
+        traffic.style.animationDelay = ((i * 0.37) % 3).toFixed(2) + "s";
+        lane.appendChild(traffic);
+      }
+
       var pay = ladder[i - 1];
       lane.appendChild(el("span", "ck-x", pay ? pay.toFixed(2) + "x" : ""));
 
@@ -187,6 +201,11 @@
     var finish = el("div", "ck-verge finish");
     finish.appendChild(el("span", "ck-flag", "\uD83C\uDFC1"));
     elRoad.appendChild(finish);
+
+    var shade = el("span", "ck-shade");
+    shade.style.transform = "translateX(" + (54 + Math.max(0, at - 1) * LANE +
+      (at > 0 ? LANE / 2 : -20) - 16) + "px)";
+    elRoad.appendChild(shade);
 
     elBird = el("span", "ck-bird" + (hit ? " down" : ""), hit ? "\uD83D\uDCA5" : "\uD83D\uDC14");
     elBird.style.transform = "translateX(" + (54 + Math.max(0, at - 1) * LANE +
