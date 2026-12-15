@@ -802,13 +802,16 @@
   background: rgba(240, 200, 106, 0.07);
 }
 .coin-ico {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  /* Cut as the artwork is cut, not as a circle: a small plaque with the
+     stack in it. */
+  width: 34px;
+  height: 22px;
+  border-radius: 5px;
   object-fit: cover;
   object-position: 17% 52%;
   flex: none;
-  box-shadow: 0 0 10px rgba(240, 200, 106, 0.35);
+  border: 1px solid rgba(240, 200, 106, 0.25);
+  box-shadow: 0 0 12px rgba(240, 200, 106, 0.28);
 }
 .coin-n {
   font-family: var(--mono);
