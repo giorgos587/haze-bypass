@@ -2429,3 +2429,42 @@
 @media (prefers-reduced-motion: reduce) {
   .cr-bomb, .cr-boom, .cas-title { animation: none; }
 }
+
+/* ---------- the fairness proof, folded ----------
+   Every table still prints the seeds of a finished round; they sit
+   behind one word instead of across the bottom of the board. */
+
+.proof-toggle {
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.16s linear, border-color 0.16s linear;
+}
+.proof-toggle:hover { color: var(--dim); border-color: var(--line-hi); }
+
+p.proof {
+  max-height: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.25s var(--ease-soft), opacity 0.2s linear, margin 0.2s linear;
+}
+p.proof.open {
+  max-height: 160px;
+  margin-top: 8px;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  p.proof { transition: none; }
+}

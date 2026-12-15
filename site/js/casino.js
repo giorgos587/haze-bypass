@@ -156,6 +156,29 @@
       }
     }
 
+    /* Every table prints the seeds of a finished round, which is what
+       makes it checkable and also a wall of hex nobody asked to read.
+       They are folded away behind one word instead: the proof is still
+       there, it is just not shouting. */
+    function foldProof(host) {
+      var lines = host.querySelectorAll('[class$="-fair"]');
+
+      for (var i = 0; i < lines.length; i += 1) {
+        (function (line) {
+          line.classList.add("proof");
+
+          var toggle = el("button", "proof-toggle", "fairness proof");
+          toggle.type = "button";
+          toggle.addEventListener("click", function () {
+            var open = line.classList.toggle("open");
+            toggle.textContent = open ? "hide proof" : "fairness proof";
+          });
+
+          line.parentNode.insertBefore(toggle, line);
+        }(lines[i]));
+      }
+    }
+
     function openGame(game) {
       if (state && !state.offline && state.discordReady && !state.user) {
         stage.textContent = "";
@@ -183,14 +206,14 @@
       var table = el("div", "table-host");
       stage.appendChild(table);
 
-      if (game.id === "mines" && window.Mines) { return window.Mines.mount(table); }
-      if (game.id === "slots" && window.Slots) { return window.Slots.mount(table); }
-      if (game.id === "crash" && window.Crash) { return window.Crash.mount(table); }
-      if (game.id === "chicken" && window.Chicken) { return window.Chicken.mount(table); }
-      if (game.id === "ice" && window.Ice) { return window.Ice.mount(table); }
-      if (game.id === "tower" && window.Tower) { return window.Tower.mount(table); }
-      if (game.id === "blackjack" && window.Blackjack) { return window.Blackjack.mount(table); }
-      if (game.id === "flip" && window.Flip) { return window.Flip.mount(table); }
+      if (game.id === "mines" && window.Mines) { window.Mines.mount(table); return foldProof(table); }
+      if (game.id === "slots" && window.Slots) { window.Slots.mount(table); return foldProof(table); }
+      if (game.id === "crash" && window.Crash) { window.Crash.mount(table); return foldProof(table); }
+      if (game.id === "chicken" && window.Chicken) { window.Chicken.mount(table); return foldProof(table); }
+      if (game.id === "ice" && window.Ice) { window.Ice.mount(table); return foldProof(table); }
+      if (game.id === "tower" && window.Tower) { window.Tower.mount(table); return foldProof(table); }
+      if (game.id === "blackjack" && window.Blackjack) { window.Blackjack.mount(table); return foldProof(table); }
+      if (game.id === "flip" && window.Flip) { window.Flip.mount(table); return foldProof(table); }
 
       table.appendChild(el("p", "mn-say", "This one is not built yet."));
     }

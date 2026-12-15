@@ -115,10 +115,6 @@
     elSay = el("p", "bj-say", "");
     root.appendChild(elSay);
 
-    root.appendChild(el("p", "bj-rules",
-      "Six decks · dealer stands on all 17s · blackjack pays 3:2 · " +
-      "double on the first two cards · no split, no insurance"));
-
     elFair = el("p", "bj-fair", "");
     root.appendChild(elFair);
 
