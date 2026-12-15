@@ -863,6 +863,28 @@
 
   /* ---------- trust strip and tiles ---------- */
 
+  /* The chip in the bar: the coin from the artwork, then the number. The
+     picture is cropped to the stack, so the figure painted into it never
+     sits beside the real one. With no picture set the chip is the number
+     and the short name, the way it was. */
+  function paintChip(chip, value) {
+    var coins = cfg.coins || {};
+    chip.textContent = "";
+
+    if (isSet(coins.art)) {
+      var ico = new Image();
+      ico.alt = "";
+      ico.className = "coin-ico";
+      ico.src = coins.art;
+      ico.onerror = function () { if (ico.parentNode) { chip.removeChild(ico); } };
+      chip.appendChild(ico);
+      chip.appendChild(el("span", "coin-n", Number(value).toLocaleString("en-US")));
+      return;
+    }
+
+    chip.textContent = Number(value).toLocaleString("en-US") + " " + (coins.short || "HC");
+  }
+
   /* The balance beside the account, kept in step with the board. */
   function renderCoins(value) {
     var chip = byId("coinChip");
@@ -873,8 +895,7 @@
       return;
     }
 
-    var short = (cfg.coins && cfg.coins.short) || "HC";
-    chip.textContent = value + " " + short;
+    paintChip(chip, value);
     chip.classList.remove("hidden");
   }
 

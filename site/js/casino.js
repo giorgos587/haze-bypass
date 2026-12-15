@@ -123,7 +123,20 @@
       chip.classList.add("hidden");
       return;
     }
-    chip.textContent = text + " " + ((cfg.coins && cfg.coins.short) || "HC");
+    chip.textContent = "";
+
+    if (isSet(cfg.coins && cfg.coins.art)) {
+      var ico = new Image();
+      ico.alt = "";
+      ico.className = "coin-ico";
+      ico.src = cfg.coins.art;
+      ico.onerror = function () { if (ico.parentNode) { chip.removeChild(ico); } };
+      chip.appendChild(ico);
+      chip.appendChild(el("span", "coin-n", text));
+    } else {
+      chip.textContent = text + " " + ((cfg.coins && cfg.coins.short) || "HC");
+    }
+
     chip.classList.remove("hidden");
   }
 
