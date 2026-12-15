@@ -121,5 +121,28 @@ module.exports = {
     maxMines: 12,
     defaultMines: 3,
     edge: 0.03
+  },
+
+  /* The fruit machine. Three reels, one line, three of a kind pays and
+     nothing else does, so a win lands about one spin in eighteen.
+
+     `weight` is how many places a symbol takes on the reel and `pay` is
+     what three of it returns, the stake included. The return of the
+     whole machine is counted exactly in the tests rather than guessed:
+     raise a pay and it rises with it. */
+  slots: {
+    reels: 3,
+    minBet: 10,
+    maxBet: 2000,
+
+    symbols: [
+      { id: "cherry", face: "\uD83C\uDF52", weight: 14, pay: 10 },
+      { id: "lemon", face: "\uD83C\uDF4B", weight: 11, pay: 17 },
+      { id: "plum", face: "\uD83C\uDF47", weight: 8, pay: 30 },
+      { id: "bell", face: "\uD83D\uDD14", weight: 5, pay: 67 },
+      { id: "diamond", face: "\uD83D\uDC8E", weight: 3, pay: 150 },
+      { id: "crown", face: "\uD83D\uDC51", weight: 2, pay: 334 },
+      { id: "seven", face: "7\uFE0F\u20E3", weight: 1, pay: 834 }
+    ]
   }
 };

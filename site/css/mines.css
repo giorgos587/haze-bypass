@@ -289,3 +289,156 @@
   .purse-art img { transform: scale(3.4); transform-origin: 13% 52%; }
   .purse-v { font-size: 36px; }
 }
+
+/* ---------- a game taking the whole floor ----------
+   Picking a table hides the lobby, so the board is the page and the only
+   control above it is the way back. */
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 14px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+  cursor: pointer;
+}
+.back-link:hover { color: var(--ink); }
+
+#gameStage.playing { margin-top: 4px; }
+
+/* A game with no picture draws its name instead. */
+.game-art.drawn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(120% 90% at 50% 120%, rgba(139, 92, 246, 0.35), transparent 70%),
+    repeating-linear-gradient(115deg, #100d1a 0 14px, #0c0a14 14px 28px);
+}
+.game-word {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #ffffff, #9f86f0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- the fruit machine ---------- */
+
+.sl {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 16px 18px 18px;
+}
+
+.sl-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.sl-title { font-weight: 700; letter-spacing: -0.01em; }
+.sl-coins {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #f0c86a;
+  border: 1px solid var(--line);
+  padding: 4px 9px;
+}
+
+.sl-reels {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  margin-bottom: 16px;
+}
+.sl-reel {
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44px;
+  line-height: 1;
+  background: #0d0a16;
+  border: 1px solid var(--line);
+  user-select: none;
+}
+.sl-reel.spin { opacity: 0.55; }
+.sl-reel.hit {
+  border-color: #2a7d55;
+  background: #16402f;
+  box-shadow: 0 0 18px rgba(45, 180, 120, 0.25);
+}
+
+.sl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.sl-field { display: flex; flex-direction: column; gap: 4px; }
+.sl-field span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.sl-input {
+  width: 130px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.sl-input:focus { outline: none; border-color: #9b72f8; }
+.sl-go { padding: 9px 22px; }
+
+.sl-say { margin-top: 12px; font-size: 13px; color: var(--dim); min-height: 18px; }
+.sl-say.bad { color: #e79aa6; }
+.sl-say.good { color: #8df0bb; }
+
+.sl-table {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.sl-pay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  padding: 6px 10px;
+}
+.sl-pay-face { font-size: 15px; letter-spacing: 1px; }
+.sl-pay-x { font-family: var(--mono); font-size: 11px; color: #f0c86a; }
+
+.sl-fair {
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  word-break: break-all;
+  line-height: 1.6;
+}
+
+@media (max-width: 620px) {
+  .sl { padding: 14px; }
+  .sl-reel { font-size: 32px; }
+  .sl-input { width: 100%; }
+  .sl-field { flex: 1 1 130px; }
+  .sl-go { flex: 1 1 100%; }
+}

@@ -149,33 +149,54 @@
     var cats = arr(games.categories);
     var picked = cats.length ? cats[0].id : "all";
 
-    function openGame(game, card) {
-      var already = card.classList.contains("on");
+    /* Picking a game clears the floor: the categories and the cards step
+       aside and the table takes the page, with one way back. The lobby is
+       not a strip above the board any more. */
+    function showLobby() {
+      stage.textContent = "";
+      stage.classList.remove("playing");
+      if (catRow) { catRow.classList.remove("hidden"); }
+      grid.classList.remove("hidden");
 
       var all = grid.querySelectorAll(".game");
       for (var i = 0; i < all.length; i += 1) { all[i].classList.remove("on"); }
 
-      stage.textContent = "";
-      if (already) { return; }
+      if (window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    }
 
-      card.classList.add("on");
-
+    function openGame(game) {
       if (state && !state.offline && state.discordReady && !state.user) {
+        stage.textContent = "";
         stage.appendChild(el("p", "mn-say", "Sign in with Discord to play."));
         return;
       }
       if (state && (state.offline || !state.discordReady)) {
+        stage.textContent = "";
         stage.appendChild(el("p", "mn-say",
           "The server is not answering, so no round can be opened."));
         return;
       }
 
-      if (game.id === "mines" && window.Mines) {
-        window.Mines.mount(stage);
-        return;
-      }
+      if (catRow) { catRow.classList.add("hidden"); }
+      grid.classList.add("hidden");
 
-      stage.appendChild(el("p", "mn-say", "This one is not built yet."));
+      stage.textContent = "";
+      stage.classList.add("playing");
+
+      var back = el("button", "back-link", "\u2190 All games");
+      back.type = "button";
+      back.addEventListener("click", showLobby);
+      stage.appendChild(back);
+
+      var table = el("div", "table-host");
+      stage.appendChild(table);
+
+      if (game.id === "mines" && window.Mines) { return window.Mines.mount(table); }
+      if (game.id === "slots" && window.Slots) { return window.Slots.mount(table); }
+
+      table.appendChild(el("p", "mn-say", "This one is not built yet."));
     }
 
     function drawCards() {
@@ -188,6 +209,7 @@
         card.type = "button";
 
         var art = el("div", "game-art");
+        if (!isSet(g.art)) { art.classList.add("drawn"); art.appendChild(el("span", "game-word", g.name || "")); }
         if (isSet(g.art)) {
           var img = new Image();
           img.alt = "";
@@ -203,7 +225,7 @@
         if (isSet(g.lead)) { body.appendChild(el("div", "game-lead", g.lead)); }
         card.appendChild(body);
 
-        card.addEventListener("click", function () { openGame(g, card); });
+        card.addEventListener("click", function () { openGame(g); });
         grid.appendChild(card);
       });
     }
@@ -226,11 +248,6 @@
     }
 
     drawCards();
-
-    /* One card and nothing to choose between: open it rather than make
-       them click twice to reach the only table in the room. */
-    var only = grid.querySelector(".game");
-    if (only && list.length === 1) { only.click(); }
   }
 
   /* ---------- boot ---------- */

@@ -16,6 +16,7 @@ const H = require("./lib/http");
 const { Store } = require("./lib/store");
 const { Wallet } = require("./lib/wallet");
 const mines = require("./lib/mines");
+const slots = require("./lib/slots");
 const { Sessions, resolveSecret } = require("./lib/sessions");
 const discord = require("./lib/discord");
 
@@ -725,6 +726,71 @@ function routeMinesCashout(req, res, user) {
   });
 }
 
+/* ---------- the fruit machine ----------
+
+   One call does the whole game: the stake leaves, the reels are read out
+   of a seed made for this spin, and anything won comes straight back. A
+   spin has no state to keep between calls, so the seed is revealed with
+   its result instead of being held for a cash out that never comes. */
+
+function slotRules() {
+  return {
+    reels: cfg.slots.reels,
+    minBet: cfg.slots.minBet,
+    maxBet: cfg.slots.maxBet,
+    symbols: cfg.slots.symbols.map((sym) => ({
+      id: sym.id,
+      face: sym.face,
+      pay: sym.pay
+    })),
+    hitRate: Math.round(slots.hitRate(cfg.slots.symbols, cfg.slots.reels) * 10000) / 10000,
+    rtp: Math.round(slots.rtp(cfg.slots.symbols, cfg.slots.reels) * 10000) / 10000
+  };
+}
+
+function routeSlotsState(req, res, user) {
+  H.json(res, 200, { rules: slotRules(), wallet: walletState(user) });
+}
+
+function routeSlotsSpin(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.slots.minBet || bet > cfg.slots.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.slots.minBet + " to " + cfg.slots.maxBet + " coins");
+    }
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || slots.newSeed().slice(0, 16);
+    const serverSeed = slots.newSeed();
+    const acc = wallet.account(user);
+    const nonce = acc.ledger.length + 1;
+
+    wallet.debit(user, bet, "slots bet");
+
+    const line = slots.spin(cfg.slots.symbols, cfg.slots.reels, serverSeed, clientSeed, nonce);
+    const multiplier = slots.payout(cfg.slots.symbols, line);
+    const paid = Math.floor(bet * multiplier);
+
+    if (paid > 0) { wallet.credit(user, paid, "slots win"); }
+
+    H.json(res, 200, {
+      line: line,
+      multiplier: multiplier,
+      payout: paid,
+      bet: bet,
+      serverSeed: serverSeed,
+      commit: slots.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      wallet: walletState(user)
+    });
+  });
+}
+
 function routeAdminWallets(req, res) {
   H.json(res, 200, { wallets: wallet.all(), name: cfg.coins.name, short: cfg.coins.short });
 }
@@ -840,6 +906,12 @@ const server = http.createServer((req, res) => {
     }
     if (p === "/api/games/mines/cashout" && method === "POST") {
       return routeMinesCashout(req, res, user);
+    }
+    if (p === "/api/games/slots" && method === "GET") {
+      return routeSlotsState(req, res, user);
+    }
+    if (p === "/api/games/slots/spin" && method === "POST") {
+      return routeSlotsSpin(req, res, user);
     }
     if (p === "/api/admin/wallets" && method === "GET") {
       if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }

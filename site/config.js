@@ -83,6 +83,14 @@ window.STORE_CONFIG = {
         tag: "ORIGINAL",
         art: "media/mines-art.webp",
         lead: "Open tiles, keep clear of the mines, cash out whenever you like."
+      },
+      {
+        id: "slots",
+        name: "Fruits",
+        category: "originals",
+        tag: "FRUITS",
+        art: "",
+        lead: "Three reels, one line. Three of a kind pays and nothing else does."
       }
     ]
   },
