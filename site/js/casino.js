@@ -280,6 +280,7 @@
       paintCoins(state && state.user ? state.coins : null);
 
       if (state.offline) { gate("No server is answering. Start it with: node server/server.js"); }
+      if (window.Redeem) { window.Redeem.mount(byId("redeem"), state); }
       renderGames(state);
     });
 

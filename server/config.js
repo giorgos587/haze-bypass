@@ -164,5 +164,27 @@ module.exports = {
     // A round is abandoned rather than left open for ever when a tab is
     // closed mid-flight: anything older than this settles on sight.
     maxRoundMs: 10 * 60 * 1000
+  },
+
+  /* ---------- turning coins back into something ----------
+
+     Coins buy a cut off a public plan and nothing else: the private one
+     is not on this list on purpose. A tier is spent at the moment it is
+     taken, and what comes back is a voucher good for one order of that
+     plan. The price is still the server's: the voucher only says by how
+     much to cut it. */
+  redeem: {
+    enabled: true,
+
+    // A voucher that is never used is not held for ever.
+    expiresDays: 30,
+
+    tiers: [
+      { id: "life-20", plan: "lifetime", percent: 20, coins: 20000 },
+      { id: "life-10", plan: "lifetime", percent: 10, coins: 10000 },
+      { id: "life-5", plan: "lifetime", percent: 5, coins: 5000 },
+      { id: "month-10", plan: "month", percent: 10, coins: 10000 },
+      { id: "month-5", plan: "month", percent: 5, coins: 5000 }
+    ]
   }
 };

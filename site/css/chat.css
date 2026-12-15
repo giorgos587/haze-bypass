@@ -549,3 +549,49 @@ body.chat-open .chat-fab { display: none; }
   color: #fff;
 }
 .chat-st.danger:disabled { opacity: 0.6; cursor: default; }
+
+/* ---------- coins off, at checkout ----------
+   The vouchers this account holds for the plan in hand. They were bought
+   with coins at the casino desk; here they are only picked. */
+
+.co-vouchers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.co-vouchers-k {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+  width: 100%;
+}
+.co-voucher {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+.co-voucher span {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+}
+.co-voucher strong { color: #8df0bb; }
+.co-voucher:hover { border-color: var(--line-hi); transform: translateY(-1px); }
+.co-voucher.on {
+  border-color: #2a7d55;
+  background: rgba(22, 64, 47, 0.5);
+}
+.co-voucher.on span { color: #8df0bb; }

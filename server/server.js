@@ -277,12 +277,47 @@ function routeCreateOrder(req, res, user) {
       method = body.method;
     }
 
+    /* A voucher is checked before the order exists and spent after it
+       does, so a refused one never leaves a half-made delivery behind. */
+    const code = String(body.voucher || "").trim().toUpperCase();
+    let cut = null;
+
+    if (code) {
+      const held = wallet.voucher(user, code);
+      if (!held) { return H.fail(res, 400, "no such voucher on your account"); }
+      if (held.usedOn) { return H.fail(res, 409, "that voucher is already spent"); }
+      if (held.plan !== key) {
+        return H.fail(res, 409,
+          "that voucher is for " + ((cfg.plans[held.plan] || {}).label || held.plan));
+      }
+      if (!voucherLive(held)) { return H.fail(res, 409, "that voucher has run out"); }
+      cut = held;
+    }
+
     const order = store.createOrder(user, plan, key, slot);
     if (method) { store.updateOrder(order.id, { method: method }, ["method"]); }
 
+    if (cut) {
+      wallet.useVoucher(user, cut.code, order.id);
+      const price = Math.round(plan.price * (100 - cut.percent)) / 100;
+      store.updateOrder(order.id, {
+        price: price,
+        discount: cut.percent,
+        voucher: cut.code
+      }, ["price", "discount", "voucher"]);
+      order.price = price;
+      order.discount = cut.percent;
+      order.voucher = cut.code;
+    }
+
     /* The opening message is written for them, from what they chose, so the
        thread starts with the order on the record instead of "hi". */
-    store.addMessage(order, user, openingLine(order, plan, slot, method), false);
+    let opening = openingLine(order, plan, slot, method);
+    if (cut) {
+      opening = opening.replace("\u20ac" + plan.price,
+        "\u20ac" + order.price + " (" + cut.percent + "% off with " + cut.code + ")");
+    }
+    store.addMessage(order, user, opening, false);
 
     H.json(res, 201, { order: trimOrder(order, false) });
   });
@@ -309,6 +344,8 @@ function trimOrder(order, withMessages) {
     price: order.price,
     method: order.method,
     status: order.status,
+    discount: order.discount || 0,
+    voucher: order.voucher || "",
     slot: order.slot,
     note: order.note,
     createdAt: order.createdAt,
@@ -942,6 +979,90 @@ function routeCrashCashout(req, res, user) {
   });
 }
 
+/* ---------- turning coins into a cut ----------
+
+   A tier is taken here and becomes a voucher: a percentage off one named
+   plan, spendable once. The coins leave straight away, which is what
+   makes it a purchase rather than a wish, and the voucher carries the
+   plan it belongs to so a cut meant for a month cannot land on a
+   lifetime. */
+
+function voucherLive(v) {
+  if (v.usedOn) { return false; }
+  if (!cfg.redeem.expiresDays) { return true; }
+  return Date.now() - new Date(v.at).getTime() < cfg.redeem.expiresDays * 86400000;
+}
+
+function redeemState(user) {
+  const coins = wallet.balance(user);
+
+  return {
+    enabled: cfg.redeem.enabled !== false,
+    coins: coins,
+    expiresDays: cfg.redeem.expiresDays,
+    tiers: cfg.redeem.tiers.map((t) => {
+      const plan = cfg.plans[t.plan] || {};
+      return {
+        id: t.id,
+        plan: t.plan,
+        planLabel: plan.label || t.plan,
+        price: plan.price,
+        percent: t.percent,
+        coins: t.coins,
+        saves: plan.price ? Math.round(plan.price * t.percent) / 100 : null,
+        affordable: coins >= t.coins
+      };
+    }),
+    vouchers: wallet.vouchers(user).map((v) => ({
+      code: v.code,
+      plan: v.plan,
+      planLabel: (cfg.plans[v.plan] || {}).label || v.plan,
+      percent: v.percent,
+      at: v.at,
+      usedOn: v.usedOn || null,
+      live: voucherLive(v)
+    }))
+  };
+}
+
+function routeRedeemState(req, res, user) {
+  H.json(res, 200, redeemState(user));
+}
+
+function routeRedeem(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+    if (cfg.redeem.enabled === false) { return H.fail(res, 409, "the desk is closed"); }
+
+    const wanted = String(body.tier || "");
+    const tier = cfg.redeem.tiers.filter((t) => t.id === wanted)[0];
+    if (!tier) { return H.fail(res, 400, "unknown tier"); }
+
+    const plan = cfg.plans[tier.plan];
+    if (!plan) { return H.fail(res, 409, "that plan is not on sale"); }
+
+    if (wallet.balance(user) < tier.coins) {
+      return H.fail(res, 402, "that one costs " + tier.coins + " coins");
+    }
+
+    wallet.debit(user, tier.coins, "redeem " + tier.percent + "% " + plan.label);
+
+    const code = "HZ-" + tier.percent + "-" +
+      crypto.randomBytes(4).toString("hex").toUpperCase();
+
+    const voucher = wallet.addVoucher(user, {
+      code: code,
+      plan: tier.plan,
+      percent: tier.percent,
+      coins: tier.coins,
+      at: new Date().toISOString(),
+      usedOn: null
+    });
+
+    H.json(res, 201, { voucher: voucher, state: redeemState(user) });
+  });
+}
+
 function routeAdminWallets(req, res) {
   H.json(res, 200, { wallets: wallet.all(), name: cfg.coins.name, short: cfg.coins.short });
 }
@@ -1043,6 +1164,12 @@ const server = http.createServer((req, res) => {
 
     if (!user) { return H.fail(res, 401, "verify with Discord first"); }
 
+    if (p === "/api/redeem" && method === "GET") {
+      return routeRedeemState(req, res, user);
+    }
+    if (p === "/api/redeem" && method === "POST") {
+      return routeRedeem(req, res, user);
+    }
     if (p === "/api/wallet" && method === "GET") {
       return routeWallet(req, res, user);
     }

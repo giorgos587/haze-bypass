@@ -23,7 +23,9 @@
     step: 1,
     day: null,         // {year, month, day, weekday, offset}
     slot: null,        // minutes from midnight of that day
-    method: ""
+    method: "",
+    voucher: null,     // a redeemed cut, if they hold one for this plan
+    offers: null       // what the wallet has, asked for once per checkout
   };
 
   var STEPS = ["Plan", "Setup time", "Payment"];
@@ -244,9 +246,15 @@
     });
 
     elBody.appendChild(list);
+    paintVouchers();
 
     var summary = el("div", "co-summary");
-    summary.appendChild(row("Plan", state.plan.name + "  ·  " + money(state.plan.price)));
+    summary.appendChild(row("Plan", state.plan.name + "  \u00b7  " + money(state.plan.price)));
+    if (state.voucher) {
+      summary.appendChild(row("Voucher",
+        state.voucher.code + "  \u00b7  \u2212" + state.voucher.percent + "%"));
+      summary.appendChild(row("You pay", money(cutPrice())));
+    }
     summary.appendChild(row("Setup", slotText() || "agree it in the chat"));
     summary.appendChild(row("Payment", state.method || "not chosen"));
     elBody.appendChild(summary);
@@ -254,6 +262,55 @@
     elBody.appendChild(el("p", "co-note",
       "Finishing opens your delivery chat with this written in it. " +
       "You pay there, directly with me — no card details on this site."));
+  }
+
+  /* Vouchers are coins already spent at the casino desk, so they are not
+     asked for by hand: the ones this account holds for this plan are
+     shown, and one click puts it on the order. The server checks it again
+     anyway; nothing here decides a price. */
+  function paintVouchers() {
+    if (!state.offers) { return; }
+
+    var mine = state.offers.filter(function (v) {
+      return v.live && !v.usedOn && v.plan === state.plan.key;
+    });
+    if (mine.length === 0) { return; }
+
+    var box = el("div", "co-vouchers");
+    box.appendChild(el("span", "co-vouchers-k", "Coins off"));
+
+    mine.forEach(function (v) {
+      var on = state.voucher && state.voucher.code === v.code;
+      var chip = el("button", "co-voucher" + (on ? " on" : ""));
+      chip.type = "button";
+      chip.appendChild(el("strong", null, "\u2212" + v.percent + "%"));
+      chip.appendChild(el("span", null, v.code));
+      chip.addEventListener("click", function () {
+        state.voucher = on ? null : v;
+        go(3);
+      });
+      box.appendChild(chip);
+    });
+
+    elBody.appendChild(box);
+  }
+
+  function cutPrice() {
+    var price = Number(state.plan.price);
+    if (!state.voucher || !isFinite(price)) { return price; }
+    return Math.round(price * (100 - state.voucher.percent)) / 100;
+  }
+
+  function loadVouchers() {
+    state.offers = null;
+    state.voucher = null;
+
+    window.Session.api("/api/redeem").then(function (data) {
+      state.offers = (data && data.vouchers) || [];
+      if (state.step === 3) { go(3); }
+    }).catch(function () {
+      state.offers = [];
+    });
   }
 
   function row(k, v) {
@@ -337,7 +394,8 @@
       body: {
         plan: state.plan.key,
         slot: slotPayload(),
-        method: state.method
+        method: state.method,
+        voucher: state.voucher ? state.voucher.code : ""
       }
     }).then(function (data) {
       hide();
@@ -361,6 +419,8 @@
     state.day = null;
     state.slot = null;
     state.method = "";
+
+    loadVouchers();
 
     root.classList.remove("hidden");
     document.body.classList.add("co-open");

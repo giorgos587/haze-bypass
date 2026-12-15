@@ -140,6 +140,51 @@ class Wallet {
       }));
   }
 
+  /* ---------- vouchers ----------
+
+     A voucher is what coins turn into: a percentage off one plan, spent
+     once. The coins are gone the moment it is cut, and the voucher is
+     marked the moment an order takes it, so the same code cannot pay for
+     two deliveries. */
+
+  addVoucher(user, voucher) {
+    const acc = this.account(user);
+    if (!acc.vouchers) { acc.vouchers = []; }
+    acc.vouchers.push(voucher);
+    this.save();
+    return voucher;
+  }
+
+  vouchers(user) {
+    const acc = this.account(user);
+    return acc.vouchers ? acc.vouchers.slice() : [];
+  }
+
+  voucher(user, code) {
+    const list = this.vouchers(user);
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].code === code) { return list[i]; }
+    }
+    return null;
+  }
+
+  /* Hands the voucher to an order, or refuses. Returns the voucher. */
+  useVoucher(user, code, orderId) {
+    const acc = this.account(user);
+    const list = acc.vouchers || [];
+
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].code !== code) { continue; }
+      if (list[i].usedOn) { throw new Error("that voucher is already spent"); }
+      list[i].usedOn = orderId;
+      list[i].usedAt = nowIso();
+      this.save();
+      return list[i];
+    }
+
+    throw new Error("no such voucher on this account");
+  }
+
   /* ---------- the round in play ----------
 
      A round lives on disk, not in memory, because the stake is taken the
