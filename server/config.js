@@ -257,6 +257,43 @@ module.exports = {
     maxRoundMs: 10 * 60 * 1000
   },
 
+  /* The coin. A fair toss pays 2x; this one pays 2 * (1 - edge), which
+     is the only place the house lives in this game. */
+  flip: {
+    minBet: 10,
+    maxBet: 2000,
+    edge: 0.04
+  },
+
+  /* The tower. Nine floors; each difficulty says how many tiles a floor
+     has and how many of them are skulls. A floor is survived with
+     (tiles - skulls) / tiles, so the ladder is that reciprocal. */
+  tower: {
+    minBet: 10,
+    maxBet: 2000,
+    floors: 9,
+    edge: 0.05,
+    defaultLevel: "medium",
+
+    levels: [
+      { id: "easy", label: "Easy", tiles: 4, skulls: 1 },
+      { id: "medium", label: "Medium", tiles: 3, skulls: 1 },
+      { id: "hard", label: "Hard", tiles: 2, skulls: 1 },
+      { id: "expert", label: "Expert", tiles: 3, skulls: 2 },
+      { id: "master", label: "Master", tiles: 4, skulls: 3 }
+    ]
+  },
+
+  /* The card table. Six decks, dealer stands on every seventeen,
+     blackjack pays 3:2, doubling on the first two cards. Splitting and
+     insurance are not implemented, and the table says so rather than
+     pretending. */
+  blackjack: {
+    minBet: 10,
+    maxBet: 2000,
+    decks: 6
+  },
+
   /* Ice fishing. Every hole is a fish that multiplies what is on the
      line, or a pike that takes it. The edge is one number you can read
      off these two: (1 - trapChance) * the average fish. As written that

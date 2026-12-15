@@ -20,6 +20,9 @@ const slots = require("./lib/slots");
 const crash = require("./lib/crash");
 const chicken = require("./lib/chicken");
 const ice = require("./lib/ice");
+const flip = require("./lib/flip");
+const tower = require("./lib/tower");
+const blackjack = require("./lib/blackjack");
 const { Guard } = require("./lib/guard");
 const { Statics } = require("./lib/statics");
 const { Sessions, resolveSecret } = require("./lib/sessions");
@@ -1489,6 +1492,462 @@ function routeIceCashout(req, res, user) {
   });
 }
 
+/* ---------- the coin ----------
+   One call: the stake leaves, the toss is read from a seed made for it,
+   and a right guess comes straight back doubled, less the edge. */
+
+function flipRules() {
+  return {
+    minBet: cfg.flip.minBet,
+    maxBet: cfg.flip.maxBet,
+    pays: flip.payout(cfg.flip.edge)
+  };
+}
+
+function routeFlipState(req, res, user) {
+  H.json(res, 200, { rules: flipRules(), wallet: walletState(user) });
+}
+
+function routeFlip(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.flip.minBet || bet > cfg.flip.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.flip.minBet + " to " + cfg.flip.maxBet + " coins");
+    }
+
+    const call = String(body.call || "");
+    if (call !== "heads" && call !== "tails") { return H.fail(res, 400, "heads or tails"); }
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || flip.newSeed().slice(0, 16);
+    const serverSeed = flip.newSeed();
+    const acc = wallet.account(user);
+    const nonce = acc.ledger.length + 1;
+
+    wallet.debit(user, bet, "flip bet");
+
+    const landed = flip.toss(serverSeed, clientSeed, nonce);
+    const won = landed === call;
+    const paid = won ? Math.floor(bet * flip.payout(cfg.flip.edge)) : 0;
+    if (paid > 0) { wallet.credit(user, paid, "flip win"); }
+
+    H.json(res, 200, {
+      called: call,
+      landed: landed,
+      won: won,
+      payout: paid,
+      serverSeed: serverSeed,
+      commit: flip.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      wallet: walletState(user)
+    });
+  });
+}
+
+/* ---------- the tower ----------
+   Nine floors, laid out from the seed before the first pick. */
+
+function towerLevel(id) {
+  return cfg.tower.levels.filter((level) => level.id === id)[0] || null;
+}
+
+function towerRules() {
+  return {
+    minBet: cfg.tower.minBet,
+    maxBet: cfg.tower.maxBet,
+    floors: cfg.tower.floors,
+    edge: cfg.tower.edge,
+    defaultLevel: cfg.tower.defaultLevel,
+    levels: cfg.tower.levels.map((level) => ({
+      id: level.id,
+      label: level.label,
+      tiles: level.tiles,
+      skulls: level.skulls,
+      first: tower.multiplier(level.tiles, level.skulls, 1, cfg.tower.edge)
+    }))
+  };
+}
+
+function towerRound(user) {
+  const acc = wallet.account(user);
+  return acc.tower || null;
+}
+
+function setTowerRound(user, round) {
+  const acc = wallet.account(user);
+  if (round) { acc.tower = round; } else { delete acc.tower; }
+  wallet.save();
+}
+
+function towerForClient(round, done, payout) {
+  const level = towerLevel(round.level) || { tiles: 3, skulls: 1, label: round.level };
+
+  const out = {
+    bet: round.bet,
+    level: round.level,
+    label: level.label,
+    tiles: level.tiles,
+    skulls: level.skulls,
+    floors: cfg.tower.floors,
+    climbed: round.climbed,
+    picks: round.picks,
+    multiplier: tower.multiplier(level.tiles, level.skulls, round.climbed, cfg.tower.edge),
+    next: round.climbed + 1 <= cfg.tower.floors
+      ? tower.multiplier(level.tiles, level.skulls, round.climbed + 1, cfg.tower.edge)
+      : null,
+    commit: round.commit,
+    clientSeed: round.clientSeed,
+    nonce: round.nonce,
+    open: !done
+  };
+
+  if (done) {
+    out.serverSeed = round.serverSeed;
+    out.tower = tower.tower(round.serverSeed, round.clientSeed, round.nonce,
+      cfg.tower.floors, level.tiles, level.skulls);
+    if (payout !== undefined && payout !== null) { out.payout = payout; }
+  }
+
+  return out;
+}
+
+function routeTowerState(req, res, user) {
+  const round = towerRound(user);
+  const level = round ? towerLevel(round.level) : null;
+
+  H.json(res, 200, {
+    rules: towerRules(),
+    round: round ? towerForClient(round, false) : null,
+    ladder: level ? tower.ladder(level.tiles, level.skulls, cfg.tower.floors, cfg.tower.edge) : null,
+    wallet: walletState(user)
+  });
+}
+
+function routeTowerStart(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+    if (towerRound(user)) { return H.fail(res, 409, "finish the climb you have open"); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.tower.minBet || bet > cfg.tower.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.tower.minBet + " to " + cfg.tower.maxBet + " coins");
+    }
+
+    const level = towerLevel(String(body.level || cfg.tower.defaultLevel));
+    if (!level) { return H.fail(res, 400, "unknown difficulty"); }
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || tower.newSeed().slice(0, 16);
+    const serverSeed = tower.newSeed();
+    const acc = wallet.account(user);
+    const nonce = acc.ledger.length + 1;
+
+    wallet.debit(user, bet, "tower bet");
+
+    const round = {
+      bet: bet,
+      level: level.id,
+      climbed: 0,
+      picks: [],
+      serverSeed: serverSeed,
+      commit: tower.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      at: new Date().toISOString()
+    };
+    setTowerRound(user, round);
+
+    H.json(res, 201, {
+      rules: towerRules(),
+      round: towerForClient(round, false),
+      ladder: tower.ladder(level.tiles, level.skulls, cfg.tower.floors, cfg.tower.edge),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeTowerPick(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const round = towerRound(user);
+    if (!round) { return H.fail(res, 409, "no climb is open"); }
+
+    const level = towerLevel(round.level);
+    if (!level) {
+      setTowerRound(user, null);
+      return H.fail(res, 409, "that difficulty is gone from the config");
+    }
+
+    const tile = Math.floor(Number(body.tile));
+    if (!isFinite(tile) || tile < 0 || tile >= level.tiles) {
+      return H.fail(res, 400, "that tile is not on this floor");
+    }
+
+    const floor = round.climbed + 1;
+    const safe = tower.floorSafe(round.serverSeed, round.clientSeed, round.nonce,
+      floor, level.tiles, level.skulls);
+    const clear = safe.indexOf(tile) !== -1;
+
+    round.picks.push({ floor: floor, tile: tile, safe: clear, row: safe });
+
+    if (!clear) {
+      setTowerRound(user, null);
+      return H.json(res, 200, {
+        lost: true,
+        floor: floor,
+        tile: tile,
+        safe: safe,
+        round: towerForClient(round, true, 0),
+        wallet: walletState(user)
+      });
+    }
+
+    round.climbed = floor;
+
+    if (round.climbed >= cfg.tower.floors) {
+      const payout = Math.floor(round.bet *
+        tower.multiplier(level.tiles, level.skulls, cfg.tower.floors, cfg.tower.edge));
+      setTowerRound(user, null);
+      if (payout > 0) { wallet.credit(user, payout, "tower top"); }
+
+      return H.json(res, 200, {
+        top: true,
+        floor: floor,
+        tile: tile,
+        safe: safe,
+        payout: payout,
+        round: towerForClient(round, true, payout),
+        wallet: walletState(user)
+      });
+    }
+
+    setTowerRound(user, round);
+    H.json(res, 200, {
+      floor: floor,
+      tile: tile,
+      safe: safe,
+      round: towerForClient(round, false),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeTowerCashout(req, res, user) {
+  const round = towerRound(user);
+  if (!round) { return H.fail(res, 409, "no climb is open"); }
+  if (round.climbed === 0) { return H.fail(res, 409, "take a floor first"); }
+
+  const level = towerLevel(round.level);
+  const payout = Math.floor(round.bet *
+    tower.multiplier(level.tiles, level.skulls, round.climbed, cfg.tower.edge));
+
+  setTowerRound(user, null);
+  if (payout > 0) { wallet.credit(user, payout, "tower cashout"); }
+
+  H.json(res, 200, {
+    payout: payout,
+    round: towerForClient(round, true, payout),
+    wallet: walletState(user)
+  });
+}
+
+/* ---------- the card table ----------
+   The shoe is shuffled from the seed before the deal, so the order of
+   every card is settled in advance; the player's choices only decide how
+   many of them they see. */
+
+function bjRules() {
+  return {
+    minBet: cfg.blackjack.minBet,
+    maxBet: cfg.blackjack.maxBet,
+    decks: cfg.blackjack.decks
+  };
+}
+
+function bjRound(user) {
+  const acc = wallet.account(user);
+  return acc.bj || null;
+}
+
+function setBjRound(user, round) {
+  const acc = wallet.account(user);
+  if (round) { acc.bj = round; } else { delete acc.bj; }
+  wallet.save();
+}
+
+function bjForClient(round, done, outcome) {
+  const out = {
+    bet: round.bet,
+    staked: round.staked,
+    player: round.player,
+    playerScore: blackjack.score(round.player).total,
+    dealer: done ? round.dealer : [round.dealer[0]],
+    dealerScore: done ? blackjack.score(round.dealer).total
+      : blackjack.score([round.dealer[0]]).total,
+    doubled: round.doubled,
+    canDouble: !done && round.player.length === 2 && !round.doubled,
+    commit: round.commit,
+    clientSeed: round.clientSeed,
+    nonce: round.nonce,
+    open: !done
+  };
+
+  if (done) {
+    out.serverSeed = round.serverSeed;
+    out.result = outcome ? outcome.result : null;
+    out.payout = outcome ? outcome.pays : 0;
+  }
+
+  return out;
+}
+
+function bjFinish(user, round, res) {
+  const played = blackjack.playDealer(round.dealer, round.shoe, round.at);
+  round.dealer = played.hand;
+  round.at = played.at;
+
+  const outcome = blackjack.settle(round.player, round.dealer, round.staked);
+  setBjRound(user, null);
+  if (outcome.pays > 0) { wallet.credit(user, outcome.pays, "blackjack " + outcome.result); }
+
+  H.json(res, 200, {
+    done: true,
+    result: outcome.result,
+    payout: outcome.pays,
+    round: bjForClient(round, true, outcome),
+    wallet: walletState(user)
+  });
+}
+
+function routeBjState(req, res, user) {
+  const round = bjRound(user);
+  H.json(res, 200, {
+    rules: bjRules(),
+    round: round ? bjForClient(round, false) : null,
+    wallet: walletState(user)
+  });
+}
+
+function routeBjDeal(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+    if (bjRound(user)) { return H.fail(res, 409, "finish the hand you have open"); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.blackjack.minBet || bet > cfg.blackjack.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.blackjack.minBet + " to " + cfg.blackjack.maxBet + " coins");
+    }
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || blackjack.newSeed().slice(0, 16);
+    const serverSeed = blackjack.newSeed();
+    const acc = wallet.account(user);
+    const nonce = acc.ledger.length + 1;
+
+    wallet.debit(user, bet, "blackjack bet");
+
+    const shoe = blackjack.shuffle(blackjack.freshShoe(cfg.blackjack.decks),
+      serverSeed, clientSeed, nonce);
+
+    const round = {
+      bet: bet,
+      staked: bet,
+      doubled: false,
+      shoe: shoe,
+      at: 4,
+      player: [shoe[0], shoe[2]],
+      dealer: [shoe[1], shoe[3]],
+      serverSeed: serverSeed,
+      commit: blackjack.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      at_: new Date().toISOString()
+    };
+
+    /* A blackjack either way settles at once: there is nothing to decide. */
+    if (blackjack.isBlackjack(round.player) || blackjack.isBlackjack(round.dealer)) {
+      setBjRound(user, round);
+      return bjFinish(user, round, res);
+    }
+
+    setBjRound(user, round);
+    H.json(res, 201, {
+      rules: bjRules(),
+      round: bjForClient(round, false),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeBjHit(req, res, user) {
+  const round = bjRound(user);
+  if (!round) { return H.fail(res, 409, "no hand is open"); }
+
+  round.player.push(round.shoe[round.at]);
+  round.at += 1;
+
+  if (blackjack.score(round.player).total > 21) {
+    const outcome = { result: "bust", pays: 0 };
+    setBjRound(user, null);
+    return H.json(res, 200, {
+      done: true,
+      result: "bust",
+      payout: 0,
+      round: bjForClient(round, true, outcome),
+      wallet: walletState(user)
+    });
+  }
+
+  setBjRound(user, round);
+  H.json(res, 200, { round: bjForClient(round, false), wallet: walletState(user) });
+}
+
+function routeBjStand(req, res, user) {
+  const round = bjRound(user);
+  if (!round) { return H.fail(res, 409, "no hand is open"); }
+  bjFinish(user, round, res);
+}
+
+function routeBjDouble(req, res, user) {
+  const round = bjRound(user);
+  if (!round) { return H.fail(res, 409, "no hand is open"); }
+  if (round.player.length !== 2 || round.doubled) {
+    return H.fail(res, 409, "doubling is for the first two cards");
+  }
+  if (wallet.balance(user) < round.bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+  wallet.debit(user, round.bet, "blackjack double");
+  round.staked += round.bet;
+  round.doubled = true;
+
+  round.player.push(round.shoe[round.at]);
+  round.at += 1;
+
+  if (blackjack.score(round.player).total > 21) {
+    const outcome = { result: "bust", pays: 0 };
+    setBjRound(user, null);
+    return H.json(res, 200, {
+      done: true,
+      result: "bust",
+      payout: 0,
+      round: bjForClient(round, true, outcome),
+      wallet: walletState(user)
+    });
+  }
+
+  bjFinish(user, round, res);
+}
+
 function routeAdminWallets(req, res) {
   H.json(res, 200, { wallets: wallet.all(), name: cfg.coins.name, short: cfg.coins.short });
 }
@@ -1710,6 +2169,39 @@ const server = http.createServer({
     }
     if (p === "/api/games/ice/cashout" && method === "POST") {
       return routeIceCashout(req, res, user);
+    }
+    if (p === "/api/games/flip" && method === "GET") {
+      return routeFlipState(req, res, user);
+    }
+    if (p === "/api/games/flip/toss" && method === "POST") {
+      return routeFlip(req, res, user);
+    }
+    if (p === "/api/games/tower" && method === "GET") {
+      return routeTowerState(req, res, user);
+    }
+    if (p === "/api/games/tower/start" && method === "POST") {
+      return routeTowerStart(req, res, user);
+    }
+    if (p === "/api/games/tower/pick" && method === "POST") {
+      return routeTowerPick(req, res, user);
+    }
+    if (p === "/api/games/tower/cashout" && method === "POST") {
+      return routeTowerCashout(req, res, user);
+    }
+    if (p === "/api/games/blackjack" && method === "GET") {
+      return routeBjState(req, res, user);
+    }
+    if (p === "/api/games/blackjack/deal" && method === "POST") {
+      return routeBjDeal(req, res, user);
+    }
+    if (p === "/api/games/blackjack/hit" && method === "POST") {
+      return routeBjHit(req, res, user);
+    }
+    if (p === "/api/games/blackjack/stand" && method === "POST") {
+      return routeBjStand(req, res, user);
+    }
+    if (p === "/api/games/blackjack/double" && method === "POST") {
+      return routeBjDouble(req, res, user);
     }
     if (p === "/api/admin/wallets" && method === "GET") {
       if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }

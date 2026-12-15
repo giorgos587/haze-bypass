@@ -188,6 +188,9 @@
       if (game.id === "crash" && window.Crash) { return window.Crash.mount(table); }
       if (game.id === "chicken" && window.Chicken) { return window.Chicken.mount(table); }
       if (game.id === "ice" && window.Ice) { return window.Ice.mount(table); }
+      if (game.id === "tower" && window.Tower) { return window.Tower.mount(table); }
+      if (game.id === "blackjack" && window.Blackjack) { return window.Blackjack.mount(table); }
+      if (game.id === "flip" && window.Flip) { return window.Flip.mount(table); }
 
       table.appendChild(el("p", "mn-say", "This one is not built yet."));
     }

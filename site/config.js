@@ -122,6 +122,30 @@ window.STORE_CONFIG = {
         tag: "ICE",
         art: "",
         lead: "Twelve holes in the ice. Every fish multiplies the line; the pike takes it."
+      },
+      {
+        id: "tower",
+        name: "Dragon tower",
+        category: "originals",
+        tag: "CLIMB",
+        art: "",
+        lead: "Nine floors, one tile each. Eggs carry you up, skulls end the climb."
+      },
+      {
+        id: "blackjack",
+        name: "Blackjack",
+        category: "originals",
+        tag: "CARDS",
+        art: "",
+        lead: "Six decks, dealer stands on all 17s, blackjack pays 3:2."
+      },
+      {
+        id: "flip",
+        name: "Coin flip",
+        category: "originals",
+        tag: "COIN",
+        art: "",
+        lead: "Heads or tails, one call, one answer."
       }
     ]
   },
