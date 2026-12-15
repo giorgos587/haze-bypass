@@ -240,12 +240,40 @@
   text-transform: uppercase;
   color: var(--faint);
 }
+/* The balance written the way the artwork writes it: brushed silver with
+   a dark bevel under it and the purple glow around it. Two layers do the
+   work — the gradient fill is clipped to the glyphs, and a second copy
+   behind them carries the stroke and the glow, because a clipped element
+   cannot also take a text shadow. */
 .purse-v {
-  font-size: 30px;
+  position: relative;
+  display: inline-block;
+  font-size: 46px;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  color: #f0c86a;
-  line-height: 1.1;
+  font-style: italic;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
+  color: transparent;
+  background: linear-gradient(180deg,
+    #ffffff 0%,
+    #e8e6ef 28%,
+    #9a97a8 50%,
+    #f4f3f8 62%,
+    #8e8b9c 86%,
+    #cfcdd8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  /* The dark edge and the glow are shadows of the clipped glyphs, not a
+     second copy behind them: an element whose background is clipped to its
+     text cannot carry a text shadow, and a copy behind it would sit over
+     the gradient once the filter makes this its own stacking context. */
+  filter:
+    drop-shadow(1.5px 0 0 #1b0f2b)
+    drop-shadow(-1.5px 0 0 #1b0f2b)
+    drop-shadow(0 1.5px 0 #1b0f2b)
+    drop-shadow(0 -1.5px 0 #1b0f2b)
+    drop-shadow(0 4px 0 #2a1740)
+    drop-shadow(0 0 16px rgba(139, 92, 246, 0.6));
 }
 .purse-note {
   font-size: 12px;
@@ -257,5 +285,5 @@
   .purse { flex-direction: column; }
   .purse-art { width: 100%; height: 120px; }
   .purse-art img { transform: scale(3.4); transform-origin: 13% 52%; }
-  .purse-v { font-size: 26px; }
+  .purse-v { font-size: 36px; }
 }

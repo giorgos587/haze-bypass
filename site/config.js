@@ -48,9 +48,17 @@ window.STORE_CONFIG = {
   // nothing turns them back into euros. The server decides every balance;
   // these lines only say how the section reads.
   coins: {
+    // What a coin is called where the word is printed. The balance itself
+    // never shows it: the strip prints the number alone, in the lettering
+    // of the artwork.
     name: "Haze Coins",
     short: "HC",
-    note: "Coins are for the games here. They are not money and do not convert back.",
+
+    // Written above and under the balance on the strip. Both start empty
+    // on purpose: write your own line and it appears, leave it and the
+    // strip stays the number and nothing else.
+    label: "",
+    note: "",
 
     // The picture beside the balance. Empty hides the strip.
     art: "media/coins-art.webp"

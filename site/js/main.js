@@ -992,9 +992,10 @@
     }
 
     var body = el("div", "purse-body");
-    body.appendChild(el("span", "purse-k", coins.name || "Coins"));
 
-    var value = el("strong", "purse-v", "—");
+    if (isSet(coins.label)) { body.appendChild(el("span", "purse-k", coins.label)); }
+
+    var value = el("strong", "purse-v", "\u2014");
     value.id = "purseValue";
     body.appendChild(value);
 
@@ -1011,10 +1012,14 @@
     var node = byId("purseValue");
     if (!node) { return; }
 
-    var short = (cfg.coins && cfg.coins.short) || "HC";
-    node.textContent = (value === null || value === undefined)
-      ? "—"
-      : String(value) + " " + short;
+    var text = (value === null || value === undefined)
+      ? "\u2014"
+      : Number(value).toLocaleString("en-US");
+
+    node.textContent = text;
+    /* The outline behind the glyphs is a copy of the same text, so it has
+       to be told what the text now says. */
+    node.setAttribute("data-coins", text);
   }
 
   /* The balance beside the account, kept in step with the board. */
