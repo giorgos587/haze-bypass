@@ -144,5 +144,20 @@ module.exports = {
       { id: "crown", face: "\uD83D\uDC51", weight: 2, pay: 334 },
       { id: "seven", face: "7\uFE0F\u20E3", weight: 1, pay: 834 }
     ]
+  },
+
+  /* The climbing game. A round starts at 1.00x and doubles every
+     `doubleEvery` seconds until it busts; the bust point is drawn before
+     the round starts. The edge is the share of rounds that bust at 1.00x
+     straight away, so cashing out at any target returns about 96.5%. */
+  crash: {
+    minBet: 10,
+    maxBet: 2000,
+    edge: 0.03,
+    doubleEvery: 10,
+
+    // A round is abandoned rather than left open for ever when a tab is
+    // closed mid-flight: anything older than this settles on sight.
+    maxRoundMs: 10 * 60 * 1000
   }
 };

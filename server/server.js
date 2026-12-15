@@ -17,6 +17,7 @@ const { Store } = require("./lib/store");
 const { Wallet } = require("./lib/wallet");
 const mines = require("./lib/mines");
 const slots = require("./lib/slots");
+const crash = require("./lib/crash");
 const { Sessions, resolveSecret } = require("./lib/sessions");
 const discord = require("./lib/discord");
 
@@ -791,6 +792,156 @@ function routeSlotsSpin(req, res, user) {
   });
 }
 
+/* ---------- the climbing game ----------
+
+   The round lives in the wallet file beside the mines one, under its own
+   key, because the stake is taken the moment it starts. The browser draws
+   the curve from the same formula the server settles by, so what it shows
+   and what it pays cannot drift: the server reads its own clock at the
+   moment the cash out lands, and that reading is the whole game. */
+
+function crashRules() {
+  return {
+    minBet: cfg.crash.minBet,
+    maxBet: cfg.crash.maxBet,
+    doubleEvery: cfg.crash.doubleEvery,
+    edge: cfg.crash.edge
+  };
+}
+
+function crashRound(user) {
+  const acc = wallet.account(user);
+  return acc.crash || null;
+}
+
+function setCrashRound(user, round) {
+  const acc = wallet.account(user);
+  if (round) { acc.crash = round; } else { delete acc.crash; }
+  wallet.save();
+}
+
+function crashForClient(round, done, result) {
+  const out = {
+    bet: round.bet,
+    startedAt: round.startedAt,
+    doubleEvery: cfg.crash.doubleEvery,
+    commit: round.commit,
+    clientSeed: round.clientSeed,
+    nonce: round.nonce,
+    open: !done
+  };
+  if (done) {
+    out.bustAt = round.bustAt;
+    out.serverSeed = round.serverSeed;
+    out.lasted = crash.msFor(round.bustAt, cfg.crash.doubleEvery);
+    if (result) {
+      out.cashedAt = result.cashedAt;
+      out.payout = result.payout;
+    }
+  }
+  return out;
+}
+
+/* A round whose aeroplane left long ago is closed where it stands. */
+function settleStale(user) {
+  const round = crashRound(user);
+  if (!round) { return null; }
+
+  const age = Date.now() - round.startedAt;
+  const reached = crash.multiplierAt(age, cfg.crash.doubleEvery);
+
+  if (reached >= round.bustAt || age > cfg.crash.maxRoundMs) {
+    setCrashRound(user, null);
+    return round;
+  }
+  return null;
+}
+
+function routeCrashState(req, res, user) {
+  const stale = settleStale(user);
+  const round = crashRound(user);
+
+  H.json(res, 200, {
+    rules: crashRules(),
+    round: round ? crashForClient(round, false) : null,
+    busted: stale ? crashForClient(stale, true, null) : null,
+    now: Date.now(),
+    wallet: walletState(user)
+  });
+}
+
+function routeCrashStart(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    settleStale(user);
+    if (crashRound(user)) { return H.fail(res, 409, "your round is still in the air"); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.crash.minBet || bet > cfg.crash.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.crash.minBet + " to " + cfg.crash.maxBet + " coins");
+    }
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || crash.newSeed().slice(0, 16);
+    const serverSeed = crash.newSeed();
+    const acc = wallet.account(user);
+    const nonce = acc.ledger.length + 1;
+
+    wallet.debit(user, bet, "crash bet");
+
+    const round = {
+      bet: bet,
+      bustAt: crash.bustAt(serverSeed, clientSeed, nonce, cfg.crash.edge),
+      serverSeed: serverSeed,
+      commit: crash.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      startedAt: Date.now()
+    };
+    setCrashRound(user, round);
+
+    H.json(res, 201, {
+      rules: crashRules(),
+      round: crashForClient(round, false),
+      now: Date.now(),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeCrashCashout(req, res, user) {
+  const round = crashRound(user);
+  if (!round) { return H.fail(res, 409, "no round is in the air"); }
+
+  const reached = crash.multiplierAt(Date.now() - round.startedAt, cfg.crash.doubleEvery);
+
+  /* The clock is read here, on the server, and nowhere else: a cash out
+     that arrives after the bust is a loss however early it was clicked. */
+  if (reached >= round.bustAt) {
+    setCrashRound(user, null);
+    return H.json(res, 200, {
+      lost: true,
+      round: crashForClient(round, true, null),
+      wallet: walletState(user)
+    });
+  }
+
+  const payout = Math.floor(round.bet * reached);
+  setCrashRound(user, null);
+  if (payout > 0) { wallet.credit(user, payout, "crash cashout"); }
+
+  H.json(res, 200, {
+    lost: false,
+    cashedAt: reached,
+    payout: payout,
+    round: crashForClient(round, true, { cashedAt: reached, payout: payout }),
+    wallet: walletState(user)
+  });
+}
+
 function routeAdminWallets(req, res) {
   H.json(res, 200, { wallets: wallet.all(), name: cfg.coins.name, short: cfg.coins.short });
 }
@@ -912,6 +1063,15 @@ const server = http.createServer((req, res) => {
     }
     if (p === "/api/games/slots/spin" && method === "POST") {
       return routeSlotsSpin(req, res, user);
+    }
+    if (p === "/api/games/crash" && method === "GET") {
+      return routeCrashState(req, res, user);
+    }
+    if (p === "/api/games/crash/start" && method === "POST") {
+      return routeCrashStart(req, res, user);
+    }
+    if (p === "/api/games/crash/cashout" && method === "POST") {
+      return routeCrashCashout(req, res, user);
     }
     if (p === "/api/admin/wallets" && method === "GET") {
       if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }

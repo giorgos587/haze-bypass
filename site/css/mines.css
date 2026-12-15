@@ -819,3 +819,234 @@
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- the climbing game ---------- */
+
+.cr {
+  position: relative;
+  border-radius: 14px;
+  padding: 16px 18px 18px;
+  background:
+    radial-gradient(130% 120% at 50% -30%, rgba(139, 92, 246, 0.16), transparent 62%),
+    linear-gradient(180deg, #16111f 0%, #0f0c17 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+.cr::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(159, 134, 240, 0.7), transparent);
+}
+
+.cr-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.cr-title { font-weight: 700; font-size: 15px; }
+.cr-title::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 2px;
+  background: #8b5cf6;
+  box-shadow: 0 0 10px var(--glow-purple);
+  vertical-align: middle;
+}
+.cr-coins {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #f0c86a;
+  border: 1px solid rgba(240, 200, 106, 0.3);
+  background: rgba(240, 200, 106, 0.07);
+  border-radius: 999px;
+  padding: 4px 9px;
+}
+
+/* The sky: the curve is drawn into it, the aeroplane rides the end of
+   the line, and the multiplier sits over the lot. */
+.cr-stage { position: relative; }
+
+.cr-sky {
+  display: block;
+  width: 100%;
+  height: 230px;
+  border-radius: 11px;
+  background:
+    radial-gradient(90% 70% at 10% 100%, rgba(139, 92, 246, 0.1), transparent 70%),
+    #0b0812;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.cr-rule { stroke: rgba(255, 255, 255, 0.05); stroke-width: 1; }
+.cr-line {
+  fill: none;
+  stroke: #a98bff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 10px rgba(139, 92, 246, 0.65));
+}
+.cr.lost .cr-line { stroke: #e0697f; filter: drop-shadow(0 0 10px var(--glow-red)); }
+.cr.won .cr-line { stroke: #6ee7a8; filter: drop-shadow(0 0 10px var(--glow-green)); }
+
+.cr-jet {
+  position: absolute;
+  font-size: 20px;
+  line-height: 1;
+  transform: rotate(-20deg);
+  filter: drop-shadow(0 0 8px rgba(255, 220, 140, 0.55));
+  transition: opacity 0.2s linear;
+  pointer-events: none;
+}
+.cr.lost .cr-jet { opacity: 0; }
+
+.cr-mult {
+  position: absolute;
+  left: 50%;
+  top: 72px;
+  transform: translateX(-50%);
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  background: linear-gradient(180deg, #ffffff, #cfcbdb);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #1b0f2b) drop-shadow(0 0 18px rgba(139, 92, 246, 0.5));
+}
+.cr.won .cr-mult {
+  background: linear-gradient(180deg, #d8ffe9, #6ee7a8);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.cr.lost .cr-mult {
+  background: linear-gradient(180deg, #ffd9df, #e07a8c);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.cr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.cr-field { display: flex; flex-direction: column; gap: 4px; }
+.cr-field span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.cr-input {
+  width: 130px;
+  background: rgba(10, 8, 16, 0.75);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.cr-input:focus { outline: none; border-color: #9b72f8; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18); }
+
+.cr-go, .cr-out {
+  border-radius: 9px;
+  padding: 9px 20px;
+  transition: transform 0.14s var(--ease-out), box-shadow 0.2s var(--ease-soft), background 0.2s var(--ease-soft);
+}
+.cr-go:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 8px 22px -10px var(--glow-purple); }
+.cr-out { border-color: #2a7d55; color: #8df0bb; }
+.cr-out:not(:disabled) { background: rgba(22, 64, 47, 0.5); box-shadow: 0 0 0 1px rgba(42, 125, 85, 0.5) inset; }
+.cr-out:not(:disabled):hover { transform: translateY(-1px); background: rgba(27, 84, 60, 0.7); box-shadow: 0 8px 22px -10px var(--glow-green); }
+.cr-go:disabled, .cr-out:disabled { opacity: 0.45; cursor: default; }
+
+.cr-say { margin-top: 12px; font-size: 13px; color: var(--dim); min-height: 18px; }
+.cr-say.bad { color: #e79aa6; }
+.cr-say.good { color: #8df0bb; }
+
+.cr-fair {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  word-break: break-all;
+  line-height: 1.6;
+}
+
+@media (max-width: 620px) {
+  .cr { padding: 14px; }
+  .cr-sky { height: 190px; }
+  .cr-mult { font-size: 34px; top: 60px; }
+  .cr-input { width: 100%; }
+  .cr-field { flex: 1 1 130px; }
+  .cr-go, .cr-out { flex: 1 1 100%; }
+}
+
+/* ---------- the account box in a bar ----------
+   Avatar, name and the way out, in one pill instead of three loose
+   pieces with a browser button on the end. */
+
+.me {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.18s var(--ease-soft), background 0.18s var(--ease-soft);
+}
+.me:hover { border-color: var(--line-hi); background: rgba(255, 255, 255, 0.05); }
+
+.me img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid rgba(159, 114, 248, 0.5);
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.35);
+}
+.me > span {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.me .linkish {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: color 0.16s linear, border-color 0.16s linear, background 0.16s linear;
+}
+.me .linkish:hover {
+  color: #ffc3cc;
+  border-color: #6a2f3a;
+  background: rgba(125, 47, 58, 0.25);
+}
+
+@media (max-width: 620px) {
+  .me > span { max-width: 80px; }
+  .me .linkish { display: none; }
+}

@@ -98,6 +98,14 @@ window.STORE_CONFIG = {
         tag: "FRUITS",
         art: "media/fruits-art.webp",
         lead: "Three reels, one line. Three of a kind pays and nothing else does."
+      },
+      {
+        id: "crash",
+        name: "Jet",
+        category: "originals",
+        tag: "LIVE",
+        art: "",
+        lead: "It doubles every ten seconds and busts without warning. Take it before it goes."
       }
     ]
   },
