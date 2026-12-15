@@ -252,6 +252,12 @@
     document.title = ((cfg.games && cfg.games.title) || "Casino") + " — " +
       (cfg.brandText || "HAZE BYPASS");
 
+    var title = byId("casTitle");
+    if (title && cfg.games && isSet(cfg.games.title)) { title.textContent = cfg.games.title; }
+
+    var lead = byId("casLead");
+    if (lead && cfg.games && isSet(cfg.games.lead)) { lead.textContent = cfg.games.lead; }
+
     var note = byId("casinoNote");
     if (note && cfg.coins && isSet(cfg.coins.note)) { note.textContent = cfg.coins.note; }
 

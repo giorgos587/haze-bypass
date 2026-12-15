@@ -25,6 +25,9 @@
   var elSky = null;
   var elPath = null;
   var elJet = null;
+  var elBombs = null;
+  var elMarks = null;
+  var elBoom = null;
   var elAlt = null;
   var elDist = null;
   var elMx = null;
@@ -132,6 +135,25 @@
     ship.appendChild(el("i", "cr-tower"));
     scene.appendChild(ship);
 
+    /* The bombs: scenery that drifts across the sky. They decide
+       nothing — the round's bust point was drawn from the seed before
+       take-off — but the one nearest the aeroplane lights when it ends,
+       so a round has somewhere to end rather than just stopping. */
+    elBombs = el("div", "cr-bombs");
+    for (var b = 0; b < 4; b += 1) {
+      var bomb = el("i", "cr-bomb");
+      bomb.style.top = (18 + b * 17) + "%";
+      bomb.style.animationDuration = (16 + b * 5) + "s";
+      bomb.style.animationDelay = (-b * 4) + "s";
+      elBombs.appendChild(bomb);
+    }
+    scene.appendChild(elBombs);
+
+    /* The marks: what the sky is worth at that height, so a player can
+       see the next rung without reading the number. */
+    elMarks = el("div", "cr-marks");
+    scene.appendChild(elMarks);
+
     stage.appendChild(scene);
     stage.appendChild(elSky);
 
@@ -209,6 +231,12 @@
 
   /* ---------- the curve ---------- */
 
+  /* The deck of the carrier, in the sky's own coordinates: the curve
+     starts there instead of in the corner, so the aeroplane leaves the
+     ship rather than appearing beside it. */
+  var DECK_X = 78;
+  var DECK_Y = 214;
+
   function plot(seconds, multiplier) {
     var spanX = Math.max(10, seconds * 1.35);
     var spanY = Math.max(2, multiplier * 1.25);
@@ -218,14 +246,17 @@
     for (var i = 0; i <= steps; i += 1) {
       var t = seconds * (i / steps);
       var m = multiplierAt(t * 1000);
-      var x = (t / spanX) * 600;
-      var y = 260 - ((m - 1) / (spanY - 1)) * 250;
+      var x = DECK_X + (t / spanX) * (600 - DECK_X);
+      var y = DECK_Y - ((m - 1) / (spanY - 1)) * (DECK_Y - 12);
       points.push(x.toFixed(1) + "," + Math.max(4, y).toFixed(1));
     }
 
+    marks(spanY);
+
     elPath.setAttribute("d", "M" + points.join(" L"));
     elSky.fillPath.setAttribute("d",
-      "M0,260 L" + points.join(" L") + " L" + (points.length ? points[points.length - 1].split(",")[0] : 0) + ",260 Z");
+      "M" + DECK_X + "," + DECK_Y + " L" + points.join(" L") + " L" +
+      (points.length ? points[points.length - 1].split(",")[0] : DECK_X) + "," + DECK_Y + " Z");
 
     var last = points[points.length - 1].split(",");
     elJet.style.left = "calc(" + (Number(last[0]) / 600 * 100) + "% - 16px)";
@@ -247,6 +278,42 @@
     elAlt.querySelector(".v").textContent = Math.round((m - 1) * 1000) + " m";
     elDist.querySelector(".v").textContent = Math.round((ms / 1000) * 120) + " m";
     elMx.querySelector(".v").textContent = m.toFixed(2) + "x";
+  }
+
+  /* Lines across the sky at 2x, 5x, 10x and so on — whichever of them
+     the scale currently reaches. */
+  function marks(spanY) {
+    if (!elMarks) { return; }
+
+    var rungs = [1.5, 2, 3, 5, 10, 25, 50, 100];
+    elMarks.textContent = "";
+
+    rungs.forEach(function (rung) {
+      if (rung > spanY) { return; }
+      var y = DECK_Y - ((rung - 1) / (spanY - 1)) * (DECK_Y - 12);
+      if (y < 8) { return; }
+
+      var line = el("i", "cr-mark");
+      line.style.top = (y / 260 * 100) + "%";
+      line.setAttribute("data-x", rung + "x");
+      elMarks.appendChild(line);
+    });
+  }
+
+  /* The bang, where the aeroplane was standing. */
+  function boom() {
+    if (calmed || !elJet) { return; }
+
+    if (elBoom && elBoom.parentNode) { elBoom.parentNode.removeChild(elBoom); }
+
+    elBoom = el("i", "cr-boom");
+    elBoom.style.left = elJet.style.left;
+    elBoom.style.top = elJet.style.top;
+    elJet.parentNode.appendChild(elBoom);
+
+    window.setTimeout(function () {
+      if (elBoom && elBoom.parentNode) { elBoom.parentNode.removeChild(elBoom); }
+    }, 700);
   }
 
   function tick() {
@@ -319,6 +386,8 @@
 
     root.classList.remove("won", "lost");
     root.classList.add(kept ? "won" : "lost");
+
+    if (!kept) { boom(); }
 
     elMult.textContent = r.bustAt.toFixed(2) + "x";
     dials(r.lasted, r.bustAt);

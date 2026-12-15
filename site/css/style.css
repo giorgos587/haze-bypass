@@ -1449,3 +1449,113 @@ footer {
   .plan-foot .btn { width: 100%; }
   .plan-art { height: 124px; }
 }
+
+/* =====================================================================
+   A little more motion, site-wide.
+
+   Everything here is decoration layered on top of what already works:
+   take the block out and the page behaves the same, it just sits still.
+   All of it stops for anyone whose system asks for less motion, at the
+   end of the file.
+   ===================================================================== */
+
+/* A sheen that crosses a primary button once on hover. */
+.btn-primary { position: relative; overflow: hidden; }
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: skewX(-18deg);
+  transition: left 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.btn-primary:hover::after { left: 130%; }
+
+/* The rule under a section heading draws itself when the section
+   arrives, instead of being there from the start. */
+h2.sec { position: relative; }
+h2.sec::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -8px;
+  height: 2px;
+  width: 0;
+  background: linear-gradient(90deg, #8b5cf6, transparent);
+  transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.1s;
+}
+[data-rise].in h2.sec::after { width: 92px; }
+
+/* The four cells of the trust strip come in one after another. */
+.trust .cell {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.trust.in .cell,
+html.js .trust .cell { opacity: 1; transform: none; }
+.trust .cell:nth-child(1) { transition-delay: 0.02s; }
+.trust .cell:nth-child(2) { transition-delay: 0.08s; }
+.trust .cell:nth-child(3) { transition-delay: 0.14s; }
+.trust .cell:nth-child(4) { transition-delay: 0.2s; }
+
+/* The three tiles lift and brighten under the cursor. */
+.tile {
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease,
+    box-shadow 0.25s ease;
+}
+.tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--line-hi);
+  box-shadow: 0 16px 30px -22px #000;
+}
+
+/* The plan artwork breathes a little when the card is hovered. */
+.plan-art img { transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1); }
+.plan.shop:hover .plan-art img { transform: scale(1.04); }
+
+/* The live dot in the status strip, actually pulsing. */
+@keyframes live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(139, 92, 246, 0); }
+}
+.strip .dot, .status-dot { border-radius: 50%; animation: live-pulse 2.4s ease-out infinite; }
+
+/* The recent-purchase notice slides in from the corner rather than
+   appearing. */
+@keyframes notice-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.recent:not(.hidden) { animation: notice-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* The hero's backdrop drifts, very slowly, so the page is never quite
+   still behind the headline. */
+@keyframes hero-drift {
+  0% { transform: scale(1.04) translate3d(0, 0, 0); }
+  50% { transform: scale(1.07) translate3d(-1.5%, -1%, 0); }
+  100% { transform: scale(1.04) translate3d(0, 0, 0); }
+}
+.hero-backdrop { animation: hero-drift 38s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary::after,
+  h2.sec::after,
+  .trust .cell,
+  .tile,
+  .plan-art img,
+  .recent:not(.hidden),
+  .hero-backdrop,
+  .strip .dot,
+  .status-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+  .trust .cell { opacity: 1; transform: none; }
+}

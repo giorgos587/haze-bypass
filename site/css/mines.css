@@ -2307,3 +2307,125 @@
 @media (prefers-reduced-motion: reduce) {
   .cr-cloud, .cr-wave, .cr-plane-fire { animation: none; }
 }
+
+/* ---------- marks, bombs and the bang in the jet's sky ---------- */
+
+.cr-marks { position: absolute; inset: 0; pointer-events: none; }
+.cr-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04));
+}
+.cr-mark::after {
+  content: attr(data-x);
+  position: absolute;
+  right: 8px;
+  top: -8px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: rgba(223, 231, 255, 0.65);
+  background: rgba(10, 16, 40, 0.65);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+@keyframes cr-float {
+  from { transform: translateX(105%) rotate(8deg); }
+  to { transform: translateX(-20%) rotate(-8deg); }
+}
+.cr-bombs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.cr-bomb {
+  position: absolute;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #5d6476, #23262f 70%, #141720);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  animation-name: cr-float;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  opacity: 0.85;
+}
+/* The fuse, lit. */
+.cr-bomb::before {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: -5px;
+  width: 2px;
+  height: 6px;
+  border-radius: 2px;
+  background: #6b6150;
+  transform: rotate(18deg);
+}
+.cr-bomb::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff0b8, #ff9b3d 60%, rgba(255, 120, 40, 0));
+  animation: cr-burn 0.4s ease-in-out infinite;
+}
+
+@keyframes cr-blast {
+  0% { transform: scale(0.2); opacity: 1; }
+  70% { opacity: 0.9; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.cr-boom {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: -14px 0 0 -8px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff4cf, #ffae3a 45%, rgba(255, 90, 40, 0.5) 70%, transparent);
+  animation: cr-blast 0.6s var(--ease-out) both;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* ---------- the casino page's own head ---------- */
+
+.cas-hero {
+  margin: 4px 0 18px;
+  text-align: left;
+}
+@keyframes cas-sheen {
+  from { background-position: -220% 0; }
+  to { background-position: 220% 0; }
+}
+.cas-title {
+  margin: 0 0 6px;
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  background: linear-gradient(100deg, #ffffff 0 42%, #c9b4ff 50%, #ffffff 58% 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cas-sheen 6s linear infinite;
+  filter: drop-shadow(0 0 22px rgba(139, 92, 246, 0.35));
+}
+.cas-lead {
+  margin: 0;
+  max-width: 620px;
+  font-size: 13.5px;
+  color: var(--dim);
+  line-height: 1.55;
+}
+
+@media (max-width: 620px) {
+  .cas-title { font-size: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-bomb, .cr-boom, .cas-title { animation: none; }
+}
