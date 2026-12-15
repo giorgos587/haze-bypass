@@ -29,6 +29,10 @@
 }
 
 .game {
+  /* It is a button, so it would otherwise inherit the browsers own black
+     text and small type instead of the pages. */
+  font: inherit;
+  color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--line);
   padding: 0;
@@ -185,4 +189,73 @@
   .mn-field { flex: 1 1 130px; }
   .mn-go, .mn-cash { flex: 1 1 100%; }
   .coin-chip { display: none; }
+}
+
+/* ---------- the wallet strip ----------
+   The coin artwork on the left, the live balance on the right. The number
+   on the picture is part of the picture: the one that counts is the one
+   this strip prints beside it, which is the server's. */
+
+.purse {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  margin-bottom: 18px;
+  overflow: hidden;
+}
+
+.purse-art {
+  flex: none;
+  width: 190px;
+  background: #050309;
+  overflow: hidden;
+  display: flex;
+}
+/* Zoomed onto the coin stack: the number painted into the artwork stays
+   outside the frame, so the only figure on the strip is the live one. */
+.purse-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(3.1);
+  transform-origin: 15% 52%;
+}
+
+.purse-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+.purse-k {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.purse-v {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f0c86a;
+  line-height: 1.1;
+}
+.purse-note {
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.45;
+}
+
+@media (max-width: 620px) {
+  .purse { flex-direction: column; }
+  .purse-art { width: 100%; height: 120px; }
+  .purse-art img { transform: scale(3.4); transform-origin: 13% 52%; }
+  .purse-v { font-size: 26px; }
 }

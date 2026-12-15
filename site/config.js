@@ -50,7 +50,10 @@ window.STORE_CONFIG = {
   coins: {
     name: "Haze Coins",
     short: "HC",
-    note: "Coins are for the games here. They are not money and do not convert back."
+    note: "Coins are for the games here. They are not money and do not convert back.",
+
+    // The picture beside the balance. Empty hides the strip.
+    art: "media/coins-art.webp"
   },
 
   games: {
@@ -70,7 +73,7 @@ window.STORE_CONFIG = {
         name: "Mines",
         category: "originals",
         tag: "ORIGINAL",
-        art: "media/haze-banner.png",
+        art: "media/mines-art.webp",
         lead: "Open tiles, keep clear of the mines, cash out whenever you like."
       }
     ]

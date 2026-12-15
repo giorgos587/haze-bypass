@@ -754,6 +754,7 @@
     renderAdminLink(state);
     renderMe(state);
     renderCoins(state && state.user ? state.coins : null);
+    paintPurse(state && state.user ? state.coins : null);
     refreshDeliveries();
   }
 
@@ -965,7 +966,55 @@
       });
     }
 
+    renderPurse();
     drawCards();
+  }
+
+  /* The wallet strip at the top of the games section: the artwork, the
+     balance as the server last said it, and the line about what a coin is
+     and is not. Signed out it shows a dash rather than a number nobody
+     owns. */
+  function renderPurse() {
+    var root = byId("purse");
+    if (!root) { return; }
+
+    var coins = cfg.coins || {};
+    root.textContent = "";
+
+    if (isSet(coins.art)) {
+      var art = el("div", "purse-art");
+      var img = new Image();
+      img.alt = "";
+      img.src = coins.art;
+      img.onerror = function () { root.removeChild(art); };
+      art.appendChild(img);
+      root.appendChild(art);
+    }
+
+    var body = el("div", "purse-body");
+    body.appendChild(el("span", "purse-k", coins.name || "Coins"));
+
+    var value = el("strong", "purse-v", "—");
+    value.id = "purseValue";
+    body.appendChild(value);
+
+    if (isSet(coins.note)) { body.appendChild(el("span", "purse-note", coins.note)); }
+    root.appendChild(body);
+
+    show("purse");
+    paintPurse(window.STORE_SESSION && window.STORE_SESSION.user
+      ? window.STORE_SESSION.coins
+      : null);
+  }
+
+  function paintPurse(value) {
+    var node = byId("purseValue");
+    if (!node) { return; }
+
+    var short = (cfg.coins && cfg.coins.short) || "HC";
+    node.textContent = (value === null || value === undefined)
+      ? "—"
+      : String(value) + " " + short;
   }
 
   /* The balance beside the account, kept in step with the board. */
@@ -983,7 +1032,10 @@
     chip.classList.remove("hidden");
   }
 
-  window.onCoinsChanged = function (value) { renderCoins(value); };
+  window.onCoinsChanged = function (value) {
+    renderCoins(value);
+    paintPurse(value);
+  };
 
   function renderTrust() {
     var root = byId("trust");
