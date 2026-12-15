@@ -106,6 +106,14 @@ window.STORE_CONFIG = {
         tag: "LIVE",
         art: "",
         lead: "It doubles every ten seconds and busts without warning. Take it before it goes."
+      },
+      {
+        id: "chicken",
+        name: "Chicken",
+        category: "originals",
+        tag: "ROAD",
+        art: "",
+        lead: "Cross one lane at a time. Every lane pays more than the last, and one of them ends it."
       }
     ]
   },

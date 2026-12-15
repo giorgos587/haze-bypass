@@ -209,6 +209,7 @@
       if (game.id === "mines" && window.Mines) { return window.Mines.mount(table); }
       if (game.id === "slots" && window.Slots) { return window.Slots.mount(table); }
       if (game.id === "crash" && window.Crash) { return window.Crash.mount(table); }
+      if (game.id === "chicken" && window.Chicken) { return window.Chicken.mount(table); }
 
       table.appendChild(el("p", "mn-say", "This one is not built yet."));
     }

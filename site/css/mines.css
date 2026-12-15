@@ -1181,3 +1181,212 @@
   .rd-tiers { grid-template-columns: 1fr 1fr; }
   .rd-off { font-size: 22px; }
 }
+
+/* ---------- the road game ---------- */
+
+.ck {
+  position: relative;
+  border-radius: 14px;
+  padding: 16px 18px 18px;
+  background:
+    radial-gradient(130% 120% at 50% -30%, rgba(139, 92, 246, 0.15), transparent 62%),
+    linear-gradient(180deg, #16111f 0%, #0f0c17 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+}
+.ck::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(159, 134, 240, 0.7), transparent);
+}
+
+.ck-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.ck-title { font-weight: 700; font-size: 15px; }
+.ck-title::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 2px;
+  background: #8b5cf6;
+  box-shadow: 0 0 10px var(--glow-purple);
+  vertical-align: middle;
+}
+.ck-coins {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #f0c86a;
+  border: 1px solid rgba(240, 200, 106, 0.3);
+  background: rgba(240, 200, 106, 0.07);
+  border-radius: 999px;
+  padding: 4px 9px;
+}
+
+.ck-levels { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.ck-level {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s var(--ease-soft), transform 0.16s var(--ease-out);
+}
+.ck-level span { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.ck-level:hover { transform: translateY(-1px); border-color: var(--line-hi); }
+.ck-level.on {
+  border-color: #9b72f8;
+  background: rgba(139, 92, 246, 0.16);
+  box-shadow: 0 6px 18px -12px var(--glow-purple);
+}
+
+/* The road itself: lanes left to right, the chicken on the one it has
+   reached, the tarmac scrolling under it. */
+.ck-stage { position: relative; }
+
+.ck-road {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 10px;
+  border-radius: 11px;
+  background:
+    repeating-linear-gradient(90deg, #15121c 0 58px, #171320 58px 64px),
+    #141019;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  scrollbar-width: thin;
+}
+.ck-lane {
+  position: relative;
+  flex: none;
+  width: 58px;
+  height: 110px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.ck-lane.past {
+  border-style: solid;
+  border-color: rgba(60, 190, 130, 0.45);
+  background: rgba(22, 64, 47, 0.35);
+}
+.ck-lane.here { border-color: #9b72f8; box-shadow: 0 0 20px -8px var(--glow-purple); }
+.ck-lane.hit {
+  border-color: #a8414f;
+  background: rgba(125, 47, 58, 0.45);
+  box-shadow: 0 0 22px -8px var(--glow-red);
+}
+.ck-x {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+}
+.ck-lane.past .ck-x { color: #8df0bb; }
+.ck-bird {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  margin-left: -15px;
+  font-size: 28px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6));
+}
+
+.ck-mult {
+  position: absolute;
+  right: 14px;
+  top: 10px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  background: linear-gradient(180deg, #ffffff, #cfcbdb);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #1b0f2b);
+}
+.ck.won .ck-mult {
+  background: linear-gradient(180deg, #d8ffe9, #6ee7a8);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.ck.lost .ck-mult {
+  background: linear-gradient(180deg, #ffd9df, #e07a8c);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.ck-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 14px; }
+.ck-field { display: flex; flex-direction: column; gap: 4px; }
+.ck-field span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.ck-input {
+  width: 130px;
+  background: rgba(10, 8, 16, 0.75);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.ck-input:focus { outline: none; border-color: #9b72f8; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18); }
+
+.ck-go, .ck-step, .ck-out {
+  border-radius: 9px;
+  padding: 9px 18px;
+  transition: transform 0.14s var(--ease-out), box-shadow 0.2s var(--ease-soft), background 0.2s var(--ease-soft);
+}
+.ck-go:not(:disabled):hover, .ck-step:not(:disabled):hover { transform: translateY(-1px); }
+.ck-step:not(:disabled) { border-color: #9b72f8; color: #d9c9ff; }
+.ck-out { border-color: #2a7d55; color: #8df0bb; }
+.ck-out:not(:disabled) { background: rgba(22, 64, 47, 0.5); }
+.ck-out:not(:disabled):hover { transform: translateY(-1px); background: rgba(27, 84, 60, 0.7); }
+.ck-go:disabled, .ck-step:disabled, .ck-out:disabled { opacity: 0.45; cursor: default; }
+
+.ck-say { margin-top: 12px; font-size: 13px; color: var(--dim); min-height: 18px; }
+.ck-say.bad { color: #e79aa6; }
+.ck-say.good { color: #8df0bb; }
+
+.ck-fair {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  word-break: break-all;
+  line-height: 1.6;
+}
+
+@media (max-width: 620px) {
+  .ck { padding: 14px; }
+  .ck-lane { width: 50px; height: 96px; }
+  .ck-mult { font-size: 20px; }
+  .ck-input { width: 100%; }
+  .ck-field { flex: 1 1 130px; }
+  .ck-go, .ck-step, .ck-out { flex: 1 1 100%; }
+}

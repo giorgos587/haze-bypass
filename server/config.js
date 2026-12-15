@@ -257,6 +257,29 @@ module.exports = {
     maxRoundMs: 10 * 60 * 1000
   },
 
+  /* The road game. One lane at a time; `survive` is the chance a lane is
+     clear, so it is the whole difficulty. The return to the player is
+     (1 - edge) at every rung, whichever rung they stop on. */
+  chicken: {
+    minBet: 10,
+    maxBet: 2000,
+
+    /* Taken off every rung, so the return is (1 - edge) wherever the
+       player stops. Push it past about 0.06 and the easy road stops
+       paying at all on its first lanes, which makes it pointless rather
+       than hard. */
+    edge: 0.05,
+
+    lanes: [
+      { id: "easy", label: "Easy", survive: 0.92, lanes: 24 },
+      { id: "medium", label: "Medium", survive: 0.85, lanes: 22 },
+      { id: "hard", label: "Hard", survive: 0.72, lanes: 20 },
+      { id: "insane", label: "Insane", survive: 0.55, lanes: 15 }
+    ],
+
+    defaultLane: "medium"
+  },
+
   /* ---------- turning coins back into something ----------
 
      Coins buy a cut off a public plan and nothing else: the private one

@@ -18,6 +18,7 @@ const { Wallet } = require("./lib/wallet");
 const mines = require("./lib/mines");
 const slots = require("./lib/slots");
 const crash = require("./lib/crash");
+const chicken = require("./lib/chicken");
 const { Guard } = require("./lib/guard");
 const { Statics } = require("./lib/statics");
 const { Sessions, resolveSecret } = require("./lib/sessions");
@@ -1112,6 +1113,200 @@ function routeRedeem(req, res, user) {
   });
 }
 
+/* ---------- the road game ----------
+
+   The round sits in the wallet file, beside the mines and jet ones,
+   because the stake is taken when it starts. A step is a question the
+   server answers from the seed it drew before the round began; the
+   browser is told clear or not, never what the next lane holds. */
+
+function chickenRules() {
+  return {
+    minBet: cfg.chicken.minBet,
+    maxBet: cfg.chicken.maxBet,
+    defaultLane: cfg.chicken.defaultLane,
+    edge: cfg.chicken.edge,
+    levels: cfg.chicken.lanes.map((level) => ({
+      id: level.id,
+      label: level.label,
+      lanes: level.lanes,
+      survive: level.survive,
+      first: chicken.multiplier(level.survive, 1, cfg.chicken.edge)
+    }))
+  };
+}
+
+function chickenLevel(id) {
+  return cfg.chicken.lanes.filter((level) => level.id === id)[0] || null;
+}
+
+function chickenRound(user) {
+  const acc = wallet.account(user);
+  return acc.chicken || null;
+}
+
+function setChickenRound(user, round) {
+  const acc = wallet.account(user);
+  if (round) { acc.chicken = round; } else { delete acc.chicken; }
+  wallet.save();
+}
+
+function chickenForClient(round, done, payout) {
+  const level = chickenLevel(round.level) || { lanes: 0, survive: 0.5, label: round.level };
+
+  const out = {
+    bet: round.bet,
+    level: round.level,
+    label: level.label,
+    lanes: level.lanes,
+    step: round.step,
+    multiplier: chicken.multiplier(level.survive, round.step, cfg.chicken.edge),
+    next: round.step + 1 <= level.lanes
+      ? chicken.multiplier(level.survive, round.step + 1, cfg.chicken.edge)
+      : null,
+    commit: round.commit,
+    clientSeed: round.clientSeed,
+    nonce: round.nonce,
+    open: !done
+  };
+
+  if (done) {
+    out.serverSeed = round.serverSeed;
+    out.road = chicken.road(round.serverSeed, round.clientSeed, round.nonce,
+      level.lanes, level.survive);
+    if (payout !== undefined && payout !== null) { out.payout = payout; }
+  }
+
+  return out;
+}
+
+function routeChickenState(req, res, user) {
+  const round = chickenRound(user);
+  const level = round ? chickenLevel(round.level) : null;
+
+  H.json(res, 200, {
+    rules: chickenRules(),
+    round: round ? chickenForClient(round, false) : null,
+    ladder: level ? chicken.ladder(level.survive, level.lanes, cfg.chicken.edge) : null,
+    wallet: walletState(user)
+  });
+}
+
+function routeChickenStart(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+    if (chickenRound(user)) { return H.fail(res, 409, "finish the crossing you have open"); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.chicken.minBet || bet > cfg.chicken.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.chicken.minBet + " to " + cfg.chicken.maxBet + " coins");
+    }
+
+    const level = chickenLevel(String(body.level || cfg.chicken.defaultLane));
+    if (!level) { return H.fail(res, 400, "unknown difficulty"); }
+
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || chicken.newSeed().slice(0, 16);
+    const serverSeed = chicken.newSeed();
+    const acc = wallet.account(user);
+    const nonce = acc.ledger.length + 1;
+
+    wallet.debit(user, bet, "chicken bet");
+
+    const round = {
+      bet: bet,
+      level: level.id,
+      step: 0,
+      serverSeed: serverSeed,
+      commit: chicken.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      at: new Date().toISOString()
+    };
+    setChickenRound(user, round);
+
+    H.json(res, 201, {
+      rules: chickenRules(),
+      round: chickenForClient(round, false),
+      ladder: chicken.ladder(level.survive, level.lanes, cfg.chicken.edge),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeChickenStep(req, res, user) {
+  const round = chickenRound(user);
+  if (!round) { return H.fail(res, 409, "no crossing is open"); }
+
+  const level = chickenLevel(round.level);
+  if (!level) {
+    setChickenRound(user, null);
+    return H.fail(res, 409, "that difficulty is gone from the config");
+  }
+
+  const step = round.step + 1;
+  const clear = chicken.laneClear(round.serverSeed, round.clientSeed, round.nonce,
+    step, level.survive);
+
+  if (!clear) {
+    setChickenRound(user, null);
+    return H.json(res, 200, {
+      lost: true,
+      lane: step,
+      round: chickenForClient(round, true, 0),
+      wallet: walletState(user)
+    });
+  }
+
+  round.step = step;
+
+  /* The far pavement: there is nothing left to cross, so it pays out by
+     itself rather than waiting for a cash out that cannot come. */
+  if (round.step >= level.lanes) {
+    const payout = Math.floor(round.bet *
+      chicken.multiplier(level.survive, level.lanes, cfg.chicken.edge));
+    setChickenRound(user, null);
+    if (payout > 0) { wallet.credit(user, payout, "chicken home"); }
+
+    return H.json(res, 200, {
+      home: true,
+      lane: step,
+      payout: payout,
+      round: chickenForClient(round, true, payout),
+      wallet: walletState(user)
+    });
+  }
+
+  setChickenRound(user, round);
+  H.json(res, 200, {
+    lane: step,
+    round: chickenForClient(round, false),
+    wallet: walletState(user)
+  });
+}
+
+function routeChickenCashout(req, res, user) {
+  const round = chickenRound(user);
+  if (!round) { return H.fail(res, 409, "no crossing is open"); }
+  if (round.step === 0) { return H.fail(res, 409, "cross a lane first"); }
+
+  const level = chickenLevel(round.level);
+  const payout = Math.floor(round.bet *
+    chicken.multiplier(level.survive, round.step, cfg.chicken.edge));
+
+  setChickenRound(user, null);
+  if (payout > 0) { wallet.credit(user, payout, "chicken cashout"); }
+
+  H.json(res, 200, {
+    payout: payout,
+    round: chickenForClient(round, true, payout),
+    wallet: walletState(user)
+  });
+}
+
 function routeAdminWallets(req, res) {
   H.json(res, 200, { wallets: wallet.all(), name: cfg.coins.name, short: cfg.coins.short });
 }
@@ -1309,6 +1504,18 @@ const server = http.createServer({
     }
     if (p === "/api/games/crash/cashout" && method === "POST") {
       return routeCrashCashout(req, res, user);
+    }
+    if (p === "/api/games/chicken" && method === "GET") {
+      return routeChickenState(req, res, user);
+    }
+    if (p === "/api/games/chicken/start" && method === "POST") {
+      return routeChickenStart(req, res, user);
+    }
+    if (p === "/api/games/chicken/step" && method === "POST") {
+      return routeChickenStep(req, res, user);
+    }
+    if (p === "/api/games/chicken/cashout" && method === "POST") {
+      return routeChickenCashout(req, res, user);
     }
     if (p === "/api/admin/wallets" && method === "GET") {
       if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }
