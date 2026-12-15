@@ -159,6 +159,33 @@
      The chicken is not inside a lane — it stands over the road and slides
      to the lane it has reached, which is what makes it look like walking
      rather than teleporting. */
+  /* A car, built from parts rather than drawn with a letter: a body with
+     the light falling on its roof, a windscreen, two lamps and four
+     wheels that stick out of its sides. Tilted back in CSS, it reads as
+     a thing with a top and a front rather than a flat shape.
+
+     `hue` gives each one its own paint, so the traffic is not a column
+     of identical cars. */
+  function carNode(hue, kind) {
+    var car = el("span", "ck-car3d" + (kind ? " " + kind : ""));
+    car.style.setProperty("--car-hue", String(hue));
+
+    car.appendChild(el("i", "ck-car-shadow"));
+
+    var body = el("i", "ck-car-body");
+    body.appendChild(el("i", "ck-car-glass"));
+    body.appendChild(el("i", "ck-car-roof"));
+    body.appendChild(el("i", "ck-car-lamp l"));
+    body.appendChild(el("i", "ck-car-lamp r"));
+    car.appendChild(body);
+
+    ["fl", "fr", "bl", "br"].forEach(function (where) {
+      car.appendChild(el("i", "ck-wheel " + where));
+    });
+
+    return car;
+  }
+
   function drawRoad(at, hit) {
     elRoad.textContent = "";
     if (!level) { return; }
@@ -184,7 +211,8 @@
          Nothing here decides anything: it is scenery, and it stops on the
          lane that has already been crossed. */
       if (i > at && !hit) {
-        var traffic = el("span", "ck-traffic", i % 3 === 0 ? "\uD83D\uDE8C" : "\uD83D\uDE99");
+        var hues = [8, 44, 196, 262, 150, 320];
+        var traffic = carNode(hues[i % hues.length], "traffic");
         traffic.style.animationDuration = (2.4 + (i % 5) * 0.55).toFixed(2) + "s";
         traffic.style.animationDelay = ((i * 0.37) % 3).toFixed(2) + "s";
         lane.appendChild(traffic);
@@ -193,7 +221,7 @@
       var pay = ladder[i - 1];
       lane.appendChild(el("span", "ck-x", pay ? pay.toFixed(2) + "x" : ""));
 
-      if (hit && i === at) { lane.appendChild(el("span", "ck-car", "\uD83D\uDE97")); }
+      if (hit && i === at) { lane.appendChild(carNode(355, "crash")); }
 
       elRoad.appendChild(lane);
     }

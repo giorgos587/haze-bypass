@@ -1349,41 +1349,128 @@
 .ck-lane.past .ck-x { color: #8df0bb; }
 .ck-lane.hit .ck-x { color: #ffc3cc; }
 
-/* The car that got it, arriving from the top of the lane. */
-@keyframes ck-car-in {
-  from { transform: translate(-50%, -120px) rotate(90deg); opacity: 0; }
-  to { transform: translate(-50%, -50%) rotate(90deg); opacity: 1; }
-}
-.ck-car {
+/* ---------- the cars ----------
+   Built from parts and tilted back, so each one has a roof, a
+   windscreen and wheels that catch the light. One hue per car, set on
+   the element, which is why the traffic is not a column of clones. */
+
+.ck-car3d {
   position: absolute;
   left: 50%;
+  top: 0;
+  width: 34px;
+  height: 60px;
+  margin-left: -17px;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.ck-car-body {
+  position: absolute;
+  inset: 0 0 0 0;
+  border-radius: 11px 11px 13px 13px;
+  background:
+    linear-gradient(180deg,
+      hsl(var(--car-hue) 75% 62%) 0%,
+      hsl(var(--car-hue) 72% 48%) 42%,
+      hsl(var(--car-hue) 68% 34%) 78%,
+      hsl(var(--car-hue) 60% 24%) 100%),
+    hsl(var(--car-hue) 70% 45%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 2px 0 0 rgba(255, 255, 255, 0.12),
+    inset -2px 0 0 rgba(0, 0, 0, 0.3),
+    inset 0 -6px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* The cabin: a dark glass band across the middle with a bright edge at
+   the top, which is what makes the shape read as a roof. */
+.ck-car-roof {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 20px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.ck-car-glass {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 9px;
+  height: 11px;
+  border-radius: 7px 7px 3px 3px;
+  background: linear-gradient(180deg, #cfe6ff, #5f7fa8 60%, #33465f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+/* Headlights at the leading edge, which is the bottom: the traffic is
+   driving towards the player. */
+.ck-car-lamp {
+  position: absolute;
+  bottom: 4px;
+  width: 7px;
+  height: 4px;
+  border-radius: 3px;
+  background: #fff6cf;
+  box-shadow: 0 0 10px 2px rgba(255, 240, 180, 0.65);
+}
+.ck-car-lamp.l { left: 5px; }
+.ck-car-lamp.r { right: 5px; }
+
+.ck-wheel {
+  position: absolute;
+  width: 5px;
+  height: 13px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #0c0c10, #2a2a33 60%, #121218);
+}
+.ck-wheel.fl { left: -3px; top: 10px; }
+.ck-wheel.fr { right: -3px; top: 10px; }
+.ck-wheel.bl { left: -3px; bottom: 9px; }
+.ck-wheel.br { right: -3px; bottom: 9px; }
+
+.ck-car-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 40px;
+  height: 14px;
+  margin-left: -20px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.6), transparent);
+}
+
+/* The one that ends a round: it arrives, lands askew, and stays. */
+@keyframes ck-car-in {
+  from { transform: translateY(-150%) rotate(-4deg) scale(0.9); opacity: 0; }
+  70% { transform: translateY(8%) rotate(5deg) scale(1.04); opacity: 1; }
+  to { transform: translateY(0) rotate(3deg) scale(1); opacity: 1; }
+}
+.ck-car3d.crash {
   top: 50%;
-  font-size: 30px;
-  transform: translate(-50%, -50%) rotate(90deg);
-  animation: ck-car-in 0.35s var(--ease-out) both;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.7));
+  margin-top: -30px;
+  animation: ck-car-in 0.4s var(--ease-out) both;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.7));
 }
 
 /* Scenery: a car running down a lane the chicken has not reached. It is
    decoration and nothing else — the lane it ends on was decided by the
    seed before the round began. */
 @keyframes ck-drive {
-  0% { transform: translate(-50%, -140%) rotate(180deg); opacity: 0; }
-  12% { opacity: 0.85; }
-  88% { opacity: 0.85; }
-  100% { transform: translate(-50%, 240%) rotate(180deg); opacity: 0; }
+  0% { transform: translateY(-120%) scale(0.86); opacity: 0; }
+  14% { opacity: 0.95; }
+  86% { opacity: 0.95; }
+  100% { transform: translateY(220%) scale(1.06); opacity: 0; }
 }
-.ck-traffic {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  font-size: 22px;
+.ck-car3d.traffic {
   opacity: 0;
   animation-name: ck-drive;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.6));
-  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
 }
 
 /* The patch of dark the bird stands on, which is what stops it looking
@@ -1424,8 +1511,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ck-bird { animation: none; transition: none; }
-  .ck-car, .ck-traffic { animation: none; }
-  .ck-traffic { display: none; }
+  .ck-car3d { animation: none; }
+  .ck-car3d.traffic { display: none; }
 }
 
 .ck-mult {
