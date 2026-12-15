@@ -115,29 +115,6 @@
       purse.textContent = text;
       purse.setAttribute("data-coins", text);
     }
-
-    var chip = byId("coinChip");
-    if (!chip) { return; }
-
-    if (value === null || value === undefined) {
-      chip.classList.add("hidden");
-      return;
-    }
-    chip.textContent = "";
-
-    if (isSet(cfg.coins && cfg.coins.art)) {
-      var ico = new Image();
-      ico.alt = "";
-      ico.className = "coin-ico";
-      ico.src = cfg.coins.art;
-      ico.onerror = function () { if (ico.parentNode) { chip.removeChild(ico); } };
-      chip.appendChild(ico);
-      chip.appendChild(el("span", "coin-n", text));
-    } else {
-      chip.textContent = text + " " + ((cfg.coins && cfg.coins.short) || "HC");
-    }
-
-    chip.classList.remove("hidden");
   }
 
   /* The board tells the page when a round moved the balance. */

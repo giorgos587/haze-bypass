@@ -753,7 +753,6 @@
     renderNavAuth(state);
     renderAdminLink(state);
     renderMe(state);
-    renderCoins(state && state.user ? state.coins : null);
     refreshDeliveries();
   }
 
@@ -862,46 +861,6 @@
      checkout, built from the same booking config by checkout.js. */
 
   /* ---------- trust strip and tiles ---------- */
-
-  /* The chip in the bar: the coin from the artwork, then the number. The
-     picture is cropped to the stack, so the figure painted into it never
-     sits beside the real one. With no picture set the chip is the number
-     and the short name, the way it was. */
-  function paintChip(chip, value) {
-    var coins = cfg.coins || {};
-    chip.textContent = "";
-
-    if (isSet(coins.art)) {
-      var ico = new Image();
-      ico.alt = "";
-      ico.className = "coin-ico";
-      ico.src = coins.art;
-      ico.onerror = function () { if (ico.parentNode) { chip.removeChild(ico); } };
-      chip.appendChild(ico);
-      chip.appendChild(el("span", "coin-n", Number(value).toLocaleString("en-US")));
-      return;
-    }
-
-    chip.textContent = Number(value).toLocaleString("en-US") + " " + (coins.short || "HC");
-  }
-
-  /* The balance beside the account, kept in step with the board. */
-  function renderCoins(value) {
-    var chip = byId("coinChip");
-    if (!chip) { return; }
-
-    if (value === null || value === undefined) {
-      chip.classList.add("hidden");
-      return;
-    }
-
-    paintChip(chip, value);
-    chip.classList.remove("hidden");
-  }
-
-  /* Left for the casino page, which lives in its own window now: there is
-     nothing on this page for a round to move but the chip. */
-  window.onCoinsChanged = function (value) { renderCoins(value); };
 
   function renderTrust() {
     var root = byId("trust");
