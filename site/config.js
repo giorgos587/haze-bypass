@@ -75,6 +75,13 @@ window.STORE_CONFIG = {
       { id: "originals", label: "Originals" }
     ],
 
+    // What a mines tile shows once it is opened. Empty falls back to the
+    // plain marks the board drew before.
+    tiles: {
+      safe: "media/tile-safe.webp",
+      mine: "media/tile-mine.png"
+    },
+
     list: [
       {
         id: "mines",
@@ -89,7 +96,7 @@ window.STORE_CONFIG = {
         name: "Fruits",
         category: "originals",
         tag: "FRUITS",
-        art: "",
+        art: "media/fruits-art.webp",
         lead: "Three reels, one line. Three of a kind pays and nothing else does."
       }
     ]

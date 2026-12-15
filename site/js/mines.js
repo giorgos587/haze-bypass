@@ -42,6 +42,29 @@
     return node;
   }
 
+  /* The two faces a tile can wear. A picture is named in the config; with
+     none named, or one that fails to load, the board falls back to the
+     marks it drew before, so a missing file costs a look and not a game. */
+  function tileArt(kind) {
+    var games = window.STORE_CONFIG && window.STORE_CONFIG.games;
+    var set = games && games.tiles ? games.tiles : null;
+    return set && typeof set[kind] === "string" && set[kind] !== "" ? set[kind] : "";
+  }
+
+  function face(cell, kind, mark) {
+    cell.textContent = "";
+
+    var src = tileArt(kind);
+    if (!src) { cell.textContent = mark; return; }
+
+    var img = new Image();
+    img.alt = "";
+    img.className = "mn-face";
+    img.src = src;
+    img.onerror = function () { cell.textContent = mark; };
+    cell.appendChild(img);
+  }
+
   function coinWord() {
     var c = window.STORE_CONFIG && window.STORE_CONFIG.coins;
     return (c && c.short) || "HC";
@@ -123,7 +146,7 @@
     if (next) { rules = next; }
 
     elGrid.textContent = "";
-    elGrid.style.gridTemplateColumns = "repeat(" + rules.cols + ", 1fr)";
+    elGrid.style.gridTemplateColumns = "repeat(" + rules.cols + ", minmax(0, 1fr))";
     elGrid.style.maxWidth = (rules.cols * 86) + "px";
 
     for (var i = 0; i < rules.tiles; i += 1) {
@@ -188,7 +211,7 @@
 
     (r.picks || []).forEach(function (t) {
       var cell = elGrid.querySelector('[data-tile="' + t + '"]');
-      if (cell) { cell.className = "mn-cell safe"; cell.textContent = "◆"; }
+      if (cell) { cell.className = "mn-cell safe"; face(cell, "safe", "◆"); }
     });
 
     elStart.disabled = !!round;
@@ -203,7 +226,7 @@
       var cell = elGrid.querySelector('[data-tile="' + t + '"]');
       if (!cell) { return; }
       cell.className = "mn-cell bomb" + (t === hitTile ? " hit" : "");
-      cell.textContent = "✹";
+      face(cell, "mine", "✹");
     });
     armBoard(false);
     elStart.disabled = false;
@@ -272,7 +295,7 @@
       }
 
       var cell = elGrid.querySelector('[data-tile="' + data.tile + '"]');
-      if (cell) { cell.className = "mn-cell safe"; cell.textContent = "◆"; cell.disabled = true; }
+      if (cell) { cell.className = "mn-cell safe"; face(cell, "safe", "◆"); cell.disabled = true; }
       paintRound(data.round);
       say("");
     }).catch(function () { /* said above */ });

@@ -442,3 +442,25 @@
   .sl-field { flex: 1 1 130px; }
   .sl-go { flex: 1 1 100%; }
 }
+
+/* ---------- the face an opened tile wears ----------
+   Taken out of the flow on purpose: the artwork is over a thousand pixels
+   wide, and in the flow it would set the width of the whole column
+   instead of fitting the cell it sits in. */
+
+.mn-cell { position: relative; padding: 0; min-width: 0; overflow: hidden; }
+
+.mn-face {
+  position: absolute;
+  left: 14%;
+  top: 14%;
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* The safe mark is painted on near black of its own, so screen drops that
+   ground out and leaves the purple. The mine already carries its own
+   transparency. */
+.mn-cell.safe .mn-face { mix-blend-mode: screen; }
