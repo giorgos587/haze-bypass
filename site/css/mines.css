@@ -2109,3 +2109,201 @@
 @media (prefers-reduced-motion: reduce) {
   .fl-coin, .tw-tile, .bj-card { transition: none; animation: none; }
 }
+
+/* ---------- the jet's night sky ----------
+   Sky, clouds, sea and a carrier behind the curve. All of it is
+   decoration: the round is the server's, and these layers only give the
+   number somewhere to happen. */
+
+.cr-scene {
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0a1030 0%, #122048 42%, #1b2f63 68%, #0e1a3c 100%);
+  pointer-events: none;
+}
+
+.cr-stars {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1.4px 1.4px at 12% 18%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.2px 1.2px at 28% 32%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.6px 1.6px at 44% 12%, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(1.2px 1.2px at 61% 26%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 76% 15%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.2px 1.2px at 88% 30%, rgba(255, 255, 255, 0.65), transparent);
+}
+
+@keyframes cr-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.cr-cloud {
+  position: absolute;
+  left: 0;
+  width: 200%;
+  height: 54px;
+  opacity: 0.5;
+  background:
+    radial-gradient(40px 18px at 10% 60%, rgba(255, 255, 255, 0.16), transparent 70%),
+    radial-gradient(60px 22px at 30% 50%, rgba(255, 255, 255, 0.13), transparent 70%),
+    radial-gradient(46px 18px at 52% 65%, rgba(255, 255, 255, 0.15), transparent 70%),
+    radial-gradient(70px 24px at 74% 45%, rgba(255, 255, 255, 0.11), transparent 70%);
+  animation: cr-drift 42s linear infinite;
+}
+.cr-cloud.far { top: 28px; transform: scale(0.85); opacity: 0.32; animation-duration: 70s; }
+.cr-cloud.near { top: 86px; }
+
+/* The sea, with two bands of light sliding across it. */
+.cr-sea {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+  background: linear-gradient(180deg, #16306b 0%, #0d1f4a 55%, #0a1733 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+@keyframes cr-swell {
+  from { transform: translateX(-30%); }
+  to { transform: translateX(30%); }
+}
+.cr-wave {
+  position: absolute;
+  left: -40%;
+  width: 180%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  animation: cr-swell 9s ease-in-out infinite alternate;
+}
+.cr-wave.a { top: 14px; }
+.cr-wave.b { top: 32px; animation-duration: 13s; opacity: 0.6; }
+
+/* The carrier the aeroplane leaves from. */
+.cr-ship {
+  position: absolute;
+  left: 18px;
+  bottom: 34px;
+  width: 120px;
+  height: 26px;
+}
+.cr-deck {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 11px;
+  border-radius: 3px 10px 2px 2px;
+  background: linear-gradient(180deg, #5b6882, #2b3550);
+  box-shadow: 0 6px 12px -6px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.cr-tower {
+  position: absolute;
+  right: 26px;
+  bottom: 11px;
+  width: 16px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #6c7a96, #3a465f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* The sky layer the curve lives on sits over the scene. */
+.cr-sky { position: relative; background: transparent !important; border-color: rgba(255, 255, 255, 0.07) !important; }
+
+/* ---------- the aeroplane ---------- */
+
+.cr-jet {
+  position: absolute;
+  width: 34px;
+  height: 20px;
+  font-size: 0;
+  transform-origin: 50% 50%;
+  z-index: 3;
+}
+.cr-plane-body {
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 30px;
+  height: 7px;
+  border-radius: 6px 10px 10px 6px;
+  background: linear-gradient(180deg, #f3f5ff, #9fa8c6 60%, #6b7496);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.cr-plane-wing {
+  position: absolute;
+  width: 16px;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #dfe4f6, #8e97b8);
+}
+.cr-plane-wing.front { left: 10px; top: 11px; transform: rotate(10deg); }
+.cr-plane-wing.back { left: 9px; top: 4px; transform: rotate(-12deg); opacity: 0.85; }
+.cr-plane-tail {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 6px;
+  height: 7px;
+  border-radius: 3px 2px 0 0;
+  background: linear-gradient(180deg, #cfd6ee, #8089aa);
+}
+@keyframes cr-burn {
+  0%, 100% { opacity: 0.85; transform: scaleX(1); }
+  50% { opacity: 1; transform: scaleX(1.35); }
+}
+.cr-plane-fire {
+  position: absolute;
+  left: -9px;
+  top: 8px;
+  width: 10px;
+  height: 5px;
+  border-radius: 50%;
+  transform-origin: right center;
+  background: radial-gradient(closest-side, #fff2c0, #ffb347 55%, rgba(255, 120, 40, 0));
+  animation: cr-burn 0.35s ease-in-out infinite;
+}
+.cr.lost .cr-plane-fire { animation: none; opacity: 0; }
+
+/* ---------- the dials ---------- */
+
+.cr-dials {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.cr-dial {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(10, 16, 40, 0.6);
+}
+.cr-dial.wide { flex: 1.3; }
+.cr-dial .k {
+  display: block;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 2px;
+}
+.cr-dial .v {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #dfe7ff;
+}
+.cr-dial.wide .v { color: #ffd98a; }
+
+@media (max-width: 620px) {
+  .cr-ship { width: 90px; left: 10px; }
+  .cr-dial .v { font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-cloud, .cr-wave, .cr-plane-fire { animation: none; }
+}

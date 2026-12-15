@@ -25,6 +25,9 @@
   var elSky = null;
   var elPath = null;
   var elJet = null;
+  var elAlt = null;
+  var elDist = null;
+  var elMx = null;
 
   var round = null;       // the open round, as the server described it
   var skew = 0;           // server clock minus ours, in ms
@@ -109,19 +112,64 @@
     elSky.insertBefore(fill, elPath);
     elSky.fillPath = fill;
 
-    /* The sky, the aeroplane and the number share one frame, so the two
-       that are placed by percentage are placed against the sky and not
-       against the whole panel. */
+    /* The scene: night sky, two layers of cloud, the sea, and a carrier
+       the aeroplane leaves from. The curve is drawn over all of it, and
+       the aeroplane rides the end of the curve. */
     var stage = el("div", "cr-stage");
+
+    var scene = el("div", "cr-scene");
+    scene.appendChild(el("i", "cr-stars"));
+    scene.appendChild(el("i", "cr-cloud far"));
+    scene.appendChild(el("i", "cr-cloud near"));
+
+    var sea = el("i", "cr-sea");
+    sea.appendChild(el("i", "cr-wave a"));
+    sea.appendChild(el("i", "cr-wave b"));
+    scene.appendChild(sea);
+
+    var ship = el("i", "cr-ship");
+    ship.appendChild(el("i", "cr-deck"));
+    ship.appendChild(el("i", "cr-tower"));
+    scene.appendChild(ship);
+
+    stage.appendChild(scene);
     stage.appendChild(elSky);
 
-    elJet = el("span", "cr-jet", "✈");
+    elJet = el("span", "cr-jet");
+    elJet.appendChild(el("i", "cr-plane-wing back"));
+    elJet.appendChild(el("i", "cr-plane-body"));
+    elJet.appendChild(el("i", "cr-plane-wing front"));
+    elJet.appendChild(el("i", "cr-plane-tail"));
+    elJet.appendChild(el("i", "cr-plane-fire"));
     stage.appendChild(elJet);
 
     elMult = el("div", "cr-mult", "1.00x");
     stage.appendChild(elMult);
 
     root.appendChild(stage);
+
+    /* Three dials under the scene, the way the arcade ones read. The
+       altitude and the distance are the same number in other clothes —
+       the multiplier and the time it took — and nothing is paid on
+       either. */
+    var dials = el("div", "cr-dials");
+
+    elAlt = el("div", "cr-dial");
+    elAlt.appendChild(el("span", "k", "Altitude"));
+    elAlt.appendChild(el("strong", "v", "0 m"));
+    dials.appendChild(elAlt);
+
+    elDist = el("div", "cr-dial");
+    elDist.appendChild(el("span", "k", "Distance"));
+    elDist.appendChild(el("strong", "v", "0 m"));
+    dials.appendChild(elDist);
+
+    elMx = el("div", "cr-dial wide");
+    elMx.appendChild(el("span", "k", "Multiplier"));
+    elMx.appendChild(el("strong", "v", "1.00x"));
+    dials.appendChild(elMx);
+
+    root.appendChild(dials);
 
     var bar = el("div", "cr-bar");
 
@@ -180,8 +228,25 @@
       "M0,260 L" + points.join(" L") + " L" + (points.length ? points[points.length - 1].split(",")[0] : 0) + ",260 Z");
 
     var last = points[points.length - 1].split(",");
-    elJet.style.left = "calc(" + (Number(last[0]) / 600 * 100) + "% - 10px)";
+    elJet.style.left = "calc(" + (Number(last[0]) / 600 * 100) + "% - 16px)";
     elJet.style.top = "calc(" + (Number(last[1]) / 260 * 100) + "% - 10px)";
+
+    /* The climb angle, read off the last two points of the curve, so the
+       nose points where the aeroplane is actually going. */
+    if (points.length > 1) {
+      var prev = points[points.length - 2].split(",");
+      var dx = Number(last[0]) - Number(prev[0]);
+      var dy = Number(last[1]) - Number(prev[1]);
+      var angle = Math.atan2(dy, dx) * 180 / Math.PI;
+      elJet.style.transform = "rotate(" + Math.max(-38, Math.min(8, angle)) + "deg)";
+    }
+  }
+
+  function dials(ms, m) {
+    if (!elAlt) { return; }
+    elAlt.querySelector(".v").textContent = Math.round((m - 1) * 1000) + " m";
+    elDist.querySelector(".v").textContent = Math.round((ms / 1000) * 120) + " m";
+    elMx.querySelector(".v").textContent = m.toFixed(2) + "x";
   }
 
   function tick() {
@@ -191,6 +256,7 @@
     var m = multiplierAt(ms);
 
     elMult.textContent = m.toFixed(2) + "x";
+    dials(ms, m);
     plot(ms / 1000, m);
 
     frame = window.requestAnimationFrame(tick);
@@ -255,6 +321,7 @@
     root.classList.add(kept ? "won" : "lost");
 
     elMult.textContent = r.bustAt.toFixed(2) + "x";
+    dials(r.lasted, r.bustAt);
     plot(r.lasted / 1000, r.bustAt);
 
     elGo.disabled = false;
