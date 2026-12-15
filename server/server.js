@@ -19,6 +19,7 @@ const mines = require("./lib/mines");
 const slots = require("./lib/slots");
 const crash = require("./lib/crash");
 const chicken = require("./lib/chicken");
+const ice = require("./lib/ice");
 const { Guard } = require("./lib/guard");
 const { Statics } = require("./lib/statics");
 const { Sessions, resolveSecret } = require("./lib/sessions");
@@ -1307,6 +1308,187 @@ function routeChickenCashout(req, res, user) {
   });
 }
 
+/* ---------- ice fishing ----------
+
+   One hole at a time. A fish multiplies what is on the line, the pike
+   takes it, and the player stops whenever they like. The lake is drawn
+   from the seed before the first line goes in: which hole the player
+   clicks decides nothing, the order they pull in does. */
+
+function iceRules() {
+  return {
+    minBet: cfg.ice.minBet,
+    maxBet: cfg.ice.maxBet,
+    holes: cfg.ice.holes,
+    trapChance: cfg.ice.trapChance,
+    fish: cfg.ice.fish.map((f) => ({ id: f.id, face: f.face, size: f.size })),
+    stepValue: Math.round(ice.stepValue(cfg.ice.trapChance, cfg.ice.fish) * 10000) / 10000
+  };
+}
+
+function iceRound(user) {
+  const acc = wallet.account(user);
+  return acc.ice || null;
+}
+
+function setIceRound(user, round) {
+  const acc = wallet.account(user);
+  if (round) { acc.ice = round; } else { delete acc.ice; }
+  wallet.save();
+}
+
+function iceForClient(round, done, payout) {
+  const out = {
+    bet: round.bet,
+    holes: cfg.ice.holes,
+    pulled: round.pulled,          // the holes opened so far, in order
+    caught: round.caught,          // what came out of each
+    multiplier: Math.floor(round.line * 100) / 100,
+    commit: round.commit,
+    clientSeed: round.clientSeed,
+    nonce: round.nonce,
+    open: !done
+  };
+
+  if (done) {
+    out.serverSeed = round.serverSeed;
+    out.lake = ice.lake(round.serverSeed, round.clientSeed, round.nonce,
+      cfg.ice.holes, cfg.ice.trapChance, cfg.ice.fish);
+    if (payout !== undefined && payout !== null) { out.payout = payout; }
+  }
+
+  return out;
+}
+
+function routeIceState(req, res, user) {
+  const round = iceRound(user);
+  H.json(res, 200, {
+    rules: iceRules(),
+    round: round ? iceForClient(round, false) : null,
+    wallet: walletState(user)
+  });
+}
+
+function routeIceStart(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+    if (iceRound(user)) { return H.fail(res, 409, "finish the line you have out"); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.ice.minBet || bet > cfg.ice.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.ice.minBet + " to " + cfg.ice.maxBet + " coins");
+    }
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || ice.newSeed().slice(0, 16);
+    const serverSeed = ice.newSeed();
+    const acc = wallet.account(user);
+    const nonce = acc.ledger.length + 1;
+
+    wallet.debit(user, bet, "ice bet");
+
+    const round = {
+      bet: bet,
+      step: 0,
+      line: 1,
+      pulled: [],
+      caught: [],
+      serverSeed: serverSeed,
+      commit: ice.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      at: new Date().toISOString()
+    };
+    setIceRound(user, round);
+
+    H.json(res, 201, {
+      rules: iceRules(),
+      round: iceForClient(round, false),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeIcePull(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const round = iceRound(user);
+    if (!round) { return H.fail(res, 409, "no line is out"); }
+
+    const hole = Math.floor(Number(body.hole));
+    if (!isFinite(hole) || hole < 1 || hole > cfg.ice.holes) {
+      return H.fail(res, 400, "that hole is not on the ice");
+    }
+    if (round.pulled.indexOf(hole) !== -1) { return H.fail(res, 409, "that hole is open already"); }
+
+    /* The seed is read at the position in the order, not at the hole the
+       player clicked: the lake was drawn before any of them was picked,
+       and clicking left or right cannot change what comes next. */
+    const step = round.step + 1;
+    const found = ice.open(round.serverSeed, round.clientSeed, round.nonce,
+      step, cfg.ice.trapChance, cfg.ice.fish);
+
+    round.step = step;
+    round.pulled.push(hole);
+    round.caught.push(found);
+
+    if (found.trap) {
+      setIceRound(user, null);
+      return H.json(res, 200, {
+        lost: true,
+        hole: hole,
+        found: found,
+        round: iceForClient(round, true, 0),
+        wallet: walletState(user)
+      });
+    }
+
+    round.line *= found.size;
+
+    if (round.step >= cfg.ice.holes) {
+      const payout = Math.floor(round.bet * round.line);
+      setIceRound(user, null);
+      if (payout > 0) { wallet.credit(user, payout, "ice cleared"); }
+
+      return H.json(res, 200, {
+        cleared: true,
+        hole: hole,
+        found: found,
+        payout: payout,
+        round: iceForClient(round, true, payout),
+        wallet: walletState(user)
+      });
+    }
+
+    setIceRound(user, round);
+    H.json(res, 200, {
+      hole: hole,
+      found: found,
+      round: iceForClient(round, false),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeIceCashout(req, res, user) {
+  const round = iceRound(user);
+  if (!round) { return H.fail(res, 409, "no line is out"); }
+  if (round.step === 0) { return H.fail(res, 409, "pull a hole first"); }
+
+  const payout = Math.floor(round.bet * round.line);
+  setIceRound(user, null);
+  if (payout > 0) { wallet.credit(user, payout, "ice cashout"); }
+
+  H.json(res, 200, {
+    payout: payout,
+    round: iceForClient(round, true, payout),
+    wallet: walletState(user)
+  });
+}
+
 function routeAdminWallets(req, res) {
   H.json(res, 200, { wallets: wallet.all(), name: cfg.coins.name, short: cfg.coins.short });
 }
@@ -1516,6 +1698,18 @@ const server = http.createServer({
     }
     if (p === "/api/games/chicken/cashout" && method === "POST") {
       return routeChickenCashout(req, res, user);
+    }
+    if (p === "/api/games/ice" && method === "GET") {
+      return routeIceState(req, res, user);
+    }
+    if (p === "/api/games/ice/start" && method === "POST") {
+      return routeIceStart(req, res, user);
+    }
+    if (p === "/api/games/ice/pull" && method === "POST") {
+      return routeIcePull(req, res, user);
+    }
+    if (p === "/api/games/ice/cashout" && method === "POST") {
+      return routeIceCashout(req, res, user);
     }
     if (p === "/api/admin/wallets" && method === "GET") {
       if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }

@@ -114,6 +114,14 @@ window.STORE_CONFIG = {
         tag: "ROAD",
         art: "",
         lead: "Cross one lane at a time. Every lane pays more than the last, and one of them ends it."
+      },
+      {
+        id: "ice",
+        name: "Ice fishing",
+        category: "originals",
+        tag: "ICE",
+        art: "",
+        lead: "Twelve holes in the ice. Every fish multiplies the line; the pike takes it."
       }
     ]
   },

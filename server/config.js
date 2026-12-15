@@ -257,6 +257,29 @@ module.exports = {
     maxRoundMs: 10 * 60 * 1000
   },
 
+  /* Ice fishing. Every hole is a fish that multiplies what is on the
+     line, or a pike that takes it. The edge is one number you can read
+     off these two: (1 - trapChance) * the average fish. As written that
+     is 0.75 * 1.2555 = 0.9416, so the house keeps about 5.8% whether a
+     player pulls once or twelve times. */
+  ice: {
+    minBet: 10,
+    maxBet: 2000,
+
+    // Holes in the ice. Pulling the last one pays out by itself.
+    holes: 12,
+
+    // The chance a hole holds the pike instead.
+    trapChance: 0.25,
+
+    fish: [
+      { id: "roach", face: "\uD83D\uDC1F", size: 1.05, weight: 55 },
+      { id: "perch", face: "\uD83D\uDC20", size: 1.20, weight: 28 },
+      { id: "salmon", face: "\uD83D\uDC1F", size: 1.60, weight: 12 },
+      { id: "whale", face: "\uD83D\uDC33", size: 3.00, weight: 5 }
+    ]
+  },
+
   /* The road game. One lane at a time; `survive` is the chance a lane is
      clear, so it is the whole difficulty. The return to the player is
      (1 - edge) at every rung, whichever rung they stop on. */

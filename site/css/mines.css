@@ -1540,3 +1540,219 @@
   .ck-field { flex: 1 1 130px; }
   .ck-go, .ck-step, .ck-out { flex: 1 1 100%; }
 }
+
+/* ---------- ice fishing ----------
+   A frozen field with holes cut in it: closed ones are dark water under
+   a lid of ice, opened ones show what came out. */
+
+.ic {
+  position: relative;
+  border-radius: 14px;
+  padding: 16px 18px 18px;
+  background:
+    radial-gradient(130% 120% at 50% -30%, rgba(120, 190, 255, 0.14), transparent 62%),
+    linear-gradient(180deg, #121a24 0%, #0d1118 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+}
+.ic::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(130, 200, 255, 0.7), transparent);
+}
+
+.ic-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.ic-title { font-weight: 700; font-size: 15px; }
+.ic-title::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 2px;
+  background: #7cc5ff;
+  box-shadow: 0 0 10px rgba(124, 197, 255, 0.7);
+  vertical-align: middle;
+}
+.ic-coins {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #f0c86a;
+  border: 1px solid rgba(240, 200, 106, 0.3);
+  background: rgba(240, 200, 106, 0.07);
+  border-radius: 999px;
+  padding: 4px 9px;
+}
+
+.ic-stage { position: relative; }
+
+/* The frozen surface: pale, with cracks drawn across it. */
+.ic-field {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(160, 210, 255, 0.18);
+  background:
+    linear-gradient(118deg, transparent 0 48%, rgba(255, 255, 255, 0.07) 48% 49%, transparent 49%),
+    linear-gradient(62deg, transparent 0 62%, rgba(255, 255, 255, 0.05) 62% 63%, transparent 63%),
+    linear-gradient(180deg, #dce9f5 0%, #b9cfe4 55%, #9dbad4 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), inset 0 -8px 20px rgba(60, 100, 140, 0.35);
+}
+
+.ic-hole {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  background:
+    radial-gradient(closest-side, #0b1d2c 55%, #16364c 80%, #2c5a78 100%);
+  box-shadow:
+    inset 0 6px 12px rgba(0, 0, 0, 0.6),
+    0 2px 0 rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: transform 0.16s var(--ease-out), box-shadow 0.2s var(--ease-soft);
+}
+.ic-hole:not(:disabled):hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.6), 0 8px 18px -8px rgba(40, 120, 180, 0.8);
+}
+.ic-hole:disabled { cursor: default; }
+
+.ic-hole.fish {
+  background: radial-gradient(closest-side, #12422f 55%, #1b6448 85%, #2b8a62 100%);
+  border-color: rgba(150, 255, 210, 0.7);
+}
+.ic-hole.pike {
+  background: radial-gradient(closest-side, #46121d 55%, #7d2231 85%, #a8414f 100%);
+  border-color: rgba(255, 170, 185, 0.7);
+}
+
+@keyframes ic-catch-in {
+  from { transform: scale(0.3) translateY(10px); opacity: 0; }
+  60% { transform: scale(1.15); opacity: 1; }
+  to { transform: scale(1); opacity: 1; }
+}
+.ic-catch {
+  font-size: 24px;
+  line-height: 1;
+  animation: ic-catch-in 0.28s var(--ease-out) both;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.7));
+}
+.ic-size {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: #d7ffe9;
+}
+
+.ic-mult {
+  position: absolute;
+  right: 14px;
+  top: 10px;
+  z-index: 2;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  background: linear-gradient(180deg, #ffffff, #bcd6ea);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #10212e);
+}
+.ic.won .ic-mult {
+  background: linear-gradient(180deg, #d8ffe9, #6ee7a8);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.ic.lost .ic-mult {
+  background: linear-gradient(180deg, #ffd9df, #e07a8c);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.ic-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 14px; }
+.ic-field-wrap { display: flex; flex-direction: column; gap: 4px; }
+.ic-field-wrap span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.ic-input {
+  width: 130px;
+  background: rgba(10, 14, 20, 0.75);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.ic-input:focus { outline: none; border-color: #7cc5ff; box-shadow: 0 0 0 3px rgba(124, 197, 255, 0.18); }
+
+.ic-go, .ic-out {
+  border-radius: 9px;
+  padding: 9px 18px;
+  transition: transform 0.14s var(--ease-out), background 0.2s var(--ease-soft);
+}
+.ic-go:not(:disabled):hover, .ic-out:not(:disabled):hover { transform: translateY(-1px); }
+.ic-out { border-color: #2a7d55; color: #8df0bb; }
+.ic-out:not(:disabled) { background: rgba(22, 64, 47, 0.5); }
+.ic-go:disabled, .ic-out:disabled { opacity: 0.45; cursor: default; }
+
+.ic-say { margin-top: 12px; font-size: 13px; color: var(--dim); min-height: 18px; }
+.ic-say.bad { color: #e79aa6; }
+.ic-say.good { color: #8df0bb; }
+
+.ic-table { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ic-fish {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.ic-fish.pike { border-color: #6a2f3a; }
+.ic-fish-face { font-size: 15px; }
+.ic-fish-x { font-family: var(--mono); font-size: 10.5px; color: #f0c86a; }
+.ic-fish.pike .ic-fish-x { color: #e79aa6; }
+
+.ic-fair {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  word-break: break-all;
+  line-height: 1.6;
+}
+
+@media (max-width: 620px) {
+  .ic { padding: 14px; }
+  .ic-field { grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px; }
+  .ic-mult { font-size: 20px; }
+  .ic-input { width: 100%; }
+  .ic-field-wrap { flex: 1 1 130px; }
+  .ic-go, .ic-out { flex: 1 1 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-hole, .ic-catch { transition: none; animation: none; }
+}
