@@ -18,11 +18,31 @@ const { Wallet } = require("./lib/wallet");
 const mines = require("./lib/mines");
 const slots = require("./lib/slots");
 const crash = require("./lib/crash");
+const { Guard } = require("./lib/guard");
 const { Sessions, resolveSecret } = require("./lib/sessions");
 const discord = require("./lib/discord");
 
 const store = new Store(cfg.dataDir);
 const wallet = new Wallet(cfg.dataDir);
+
+/* The doorman stands in front of every route; which budget a request
+   draws on is decided in one place, below. */
+const guard = new Guard({
+  rules: cfg.guard.rules,
+  trustProxy: cfg.guard.trustProxy,
+  blockMs: cfg.guard.blockSeconds * 1000,
+  maxStreams: cfg.guard.maxStreams
+});
+
+/* Which budget a path draws on. Unknown paths pay from the wide one. */
+function budgetFor(path, method) {
+  if (path.indexOf("/auth/") === 0) { return "auth"; }
+  if (path.indexOf("/pictures") !== -1 && method === "POST") { return "upload"; }
+  if (path.indexOf("/api/games/") === 0) { return "play"; }
+  if (path.indexOf("/api/redeem") === 0 && method === "POST") { return "play"; }
+  if (path.indexOf("/api/") === 0) { return method === "GET" ? "read" : "write"; }
+  return "default";
+}
 const sessions = new Sessions(resolveSecret(cfg.sessionSecret, cfg.dataDir), cfg.sessionDays);
 
 // Open chat streams, by order id.
@@ -492,6 +512,13 @@ function routePostMessage(req, res, user, order) {
 }
 
 function routeStream(req, res, user, order) {
+  /* A stream is held open for as long as the tab lives, so it is counted
+     per address rather than rate limited: a few per visitor, and no way
+     to pin a thousand sockets open from one machine. */
+  if (cfg.guard.enabled && !guard.openStream(req)) {
+    return H.fail(res, 429, "too many open chats from here");
+  }
+
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
     "Cache-Control": "no-cache, no-transform",
@@ -510,6 +537,7 @@ function routeStream(req, res, user, order) {
   req.on("close", () => {
     clearInterval(ping);
     dropStream(order.id, res);
+    if (cfg.guard.enabled) { guard.closeStream(req); }
   });
 }
 
@@ -1118,10 +1146,31 @@ function routeAdminOrders(req, res, url) {
 
 /* ---------- the server ---------- */
 
-const server = http.createServer((req, res) => {
+/* The timeouts are passed in at construction, with the interval that
+   enforces them: node only sweeps its connections every thirty seconds by
+   default, so a five-second header limit set on its own would let a
+   silent socket sit there for half a minute. */
+const server = http.createServer({
+  headersTimeout: 5000,
+  requestTimeout: 30000,
+  keepAliveTimeout: 15000,
+  connectionsCheckingInterval: 2000
+}, (req, res) => {
   const url = new URL(req.url, "http://" + (req.headers.host || "localhost"));
   const p = url.pathname;
   const method = req.method || "GET";
+
+  /* The door. A refusal is cheap on purpose: a status, two headers and
+     nothing read from the socket. */
+  if (cfg.guard.enabled && p !== "/healthz") {
+    const stop = guard.take(req, budgetFor(p, method), 1);
+    if (stop) {
+      return H.send(res, 429, "too many requests\n", {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Retry-After": String(stop.retryAfter)
+      });
+    }
+  }
 
   /* What the host polls to decide whether this deploy is alive. It says
      what is configured as well, so one request tells you why sign-in is
@@ -1139,6 +1188,10 @@ const server = http.createServer((req, res) => {
       /* Enough to diagnose a refused sign-in, and not one character of the
          secret itself. A length of 64 means the Public Key was copied
          instead of the Client Secret; 32 is the shape of a real one. */
+      guard: cfg.guard.enabled
+        ? { on: true, trustProxy: cfg.guard.trustProxy, buckets: guard.stats().buckets,
+            streamsOpen: guard.stats().streamsOpen }
+        : { on: false },
       clientId: cfg.discord.clientId,
       secretLength: secret.length,
       secretTrimmed: secret === secret.trim(),
@@ -1274,6 +1327,11 @@ const server = http.createServer((req, res) => {
 server.on("clientError", (err, socket) => {
   if (socket.writable) { socket.end("HTTP/1.1 400 Bad Request\r\n\r\n"); }
 });
+
+/* A socket that opens and then dribbles — or says nothing at all — is
+   the cheapest way to tie a server up. The limits above end that; this
+   is the ceiling on how many sockets the process will hold at all. */
+server.maxConnections = cfg.guard.maxConnections;
 
 server.listen(cfg.port, () => {
   console.log("[haze] site on http://localhost:" + cfg.port);

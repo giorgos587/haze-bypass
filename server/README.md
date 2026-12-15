@@ -135,3 +135,33 @@ are looking at as JSON; do it on a schedule you will actually keep.
 - Set `SESSION_SECRET` yourself rather than leaving the generated file.
 - `store.json` is read into memory at startup; it is sized for a shop, not
   for a hundred thousand orders.
+
+### Floods
+
+The server carries a doorman (`server/lib/guard.js`): a per-address budget
+refilled every minute, a short lock-out once one is spent, a cap on open
+chat streams, and hard timeouts so a socket cannot be opened and then left
+to dribble. The budgets live in `guard.rules` in `config.js`:
+
+| Budget   | Per minute | Covers                                    |
+|----------|-----------:|-------------------------------------------|
+| default  |        240 | pages, styles, pictures                    |
+| read     |        120 | `GET /api/...`                             |
+| write    |         40 | orders, messages, status moves             |
+| auth     |         12 | `/auth/...`, where each try costs Discord  |
+| play     |        120 | a spin, a tile, a take-off, a redeem       |
+| upload   |          8 | pictures in the chat                       |
+
+`/healthz` is never limited, so the host can always see the deploy.
+
+**Set `TRUST_PROXY=1` when the server sits behind a proxy** — Railway does,
+and it is switched on there automatically. Behind a proxy with it off,
+every visitor shares the proxy's address and one of them can lock out the
+rest; reachable directly with it on, a caller can pick their own bucket
+with a header. `GUARD=off` turns the whole thing off.
+
+What this does **not** do is stop a real flood. Thousands of hosts aimed at
+the domain are absorbed in front of the process or not at all: put
+Cloudflare, or the host's own shield, in front and proxy the domain
+through it. This stays the second line, the one that keeps a single
+script from spoiling the day.

@@ -53,6 +53,51 @@ module.exports = {
   // How long a sign-in lasts, in days.
   sessionDays: 30,
 
+  /* ---------- the doorman ----------
+
+     Per-address budgets, refilled every minute, with a short lock-out
+     once one is spent. They keep a script or a bored visitor from
+     knocking the process over; a real volumetric flood is stopped at the
+     edge in front of this server or not at all. See server/README.md.
+
+     TRUST_PROXY must be on behind Railway, Cloudflare or any other proxy,
+     or every visitor shares the proxy's own address and one of them can
+     lock out the rest. It must be off when the server is reachable
+     directly, or a caller can pick their own bucket with a header. */
+  guard: {
+    enabled: process.env.GUARD !== "off",
+    trustProxy: process.env.TRUST_PROXY === "1" || !!process.env.RAILWAY_ENVIRONMENT,
+
+    // Seconds the door stays shut once a budget is spent.
+    blockSeconds: 60,
+
+    // Event streams held open at once, per address.
+    maxStreams: 4,
+
+    // Sockets the process will hold at all, flood or not.
+    maxConnections: 600,
+
+    rules: {
+      // Pages, styles, pictures.
+      default: { perMinute: 240, burst: 120 },
+
+      // Reads behind the session: who am I, my orders, a thread.
+      read: { perMinute: 120, burst: 60 },
+
+      // Anything that writes: orders, messages, status moves.
+      write: { perMinute: 40, burst: 20 },
+
+      // Sign-in and the callback, where each attempt costs Discord a call.
+      auth: { perMinute: 12, burst: 6 },
+
+      // A spin, a tile, a take-off: cheap each, heavy in a loop.
+      play: { perMinute: 120, burst: 40 },
+
+      // Pictures, which cost megabytes.
+      upload: { perMinute: 8, burst: 4 }
+    }
+  },
+
   /* The plans a buyer can order. The price is fixed here and never read
      from the browser, so a buyer cannot send their own number.
      [prices from the Discord plan posts | public 40 / 20, private 60] */
