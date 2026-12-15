@@ -25,6 +25,8 @@
   var elOut = null;
   var elCoins = null;
   var elRoad = null;
+  var elScroll = null;
+  var elBird = null;
   var elMult = null;
   var elSay = null;
   var elFair = null;
@@ -65,10 +67,15 @@
     root.appendChild(elLevels);
 
     var stage = el("div", "ck-stage");
+
+    elScroll = el("div", "ck-scroll");
     elRoad = el("div", "ck-road");
-    stage.appendChild(elRoad);
+    elScroll.appendChild(elRoad);
+    stage.appendChild(elScroll);
+
     elMult = el("div", "ck-mult", "1.00x");
     stage.appendChild(elMult);
+
     root.appendChild(stage);
 
     var bar = el("div", "ck-bar");
@@ -147,33 +154,52 @@
     });
   }
 
+  /* The road is built once per difficulty: a verge, one slice of asphalt
+     per lane with its payout painted on it, and a verge at the far side.
+     The chicken is not inside a lane — it stands over the road and slides
+     to the lane it has reached, which is what makes it look like walking
+     rather than teleporting. */
   function drawRoad(at, hit) {
     elRoad.textContent = "";
     if (!level) { return; }
 
+    var LANE = 62;
+
+    elRoad.style.width = (LANE * level.lanes + 2 * 54) + "px";
+
+    elRoad.appendChild(el("div", "ck-verge start"));
+
     for (var i = 1; i <= level.lanes; i += 1) {
       var lane = el("div", "ck-lane");
+      lane.style.width = LANE + "px";
 
-      if (i < at || (i === at && !hit)) { lane.classList.add("past"); }
-      if (i === at) { lane.classList.add("here"); }
+      if (i <= at && !(hit && i === at)) { lane.classList.add("past"); }
       if (hit && i === at) { lane.classList.add("hit"); }
 
       var pay = ladder[i - 1];
       lane.appendChild(el("span", "ck-x", pay ? pay.toFixed(2) + "x" : ""));
 
-      if (i === at) {
-        var bird = el("span", "ck-bird", hit ? "💥" : "🐔");
-        lane.appendChild(bird);
-      }
+      if (hit && i === at) { lane.appendChild(el("span", "ck-car", "\uD83D\uDE97")); }
 
       elRoad.appendChild(lane);
     }
 
-    /* Keep the chicken in sight on a long road. */
-    var here = elRoad.querySelector(".here");
-    if (here && here.scrollIntoView) {
-      here.scrollIntoView({ block: "nearest", inline: "center",
-        behavior: calmed ? "auto" : "smooth" });
+    var finish = el("div", "ck-verge finish");
+    finish.appendChild(el("span", "ck-flag", "\uD83C\uDFC1"));
+    elRoad.appendChild(finish);
+
+    elBird = el("span", "ck-bird" + (hit ? " down" : ""), hit ? "\uD83D\uDCA5" : "\uD83D\uDC14");
+    elBird.style.transform = "translateX(" + (54 + Math.max(0, at - 1) * LANE +
+      (at > 0 ? LANE / 2 : -20) - 16) + "px)";
+    elRoad.appendChild(elBird);
+
+    /* Keep the bird in the middle of the window as the road scrolls past. */
+    var x = 54 + Math.max(0, at - 1) * LANE;
+    var wanted = Math.max(0, x - elScroll.clientWidth / 2 + LANE / 2);
+    if (elScroll.scrollTo) {
+      elScroll.scrollTo({ left: wanted, behavior: calmed ? "auto" : "smooth" });
+    } else {
+      elScroll.scrollLeft = wanted;
     }
   }
 

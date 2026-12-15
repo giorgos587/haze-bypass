@@ -1251,67 +1251,131 @@
   box-shadow: 0 6px 18px -12px var(--glow-purple);
 }
 
-/* The road itself: lanes left to right, the chicken on the one it has
-   reached, the tarmac scrolling under it. */
+/* The road: a verge, asphalt with a painted line between every lane,
+   a verge with a flag at the far side, and the chicken standing over
+   the lot. The whole thing scrolls under the bird rather than the bird
+   running off the edge of it. */
 .ck-stage { position: relative; }
 
-.ck-road {
-  display: flex;
-  gap: 6px;
+.ck-scroll {
   overflow-x: auto;
-  padding: 10px;
   border-radius: 11px;
-  background:
-    repeating-linear-gradient(90deg, #15121c 0 58px, #171320 58px 64px),
-    #141019;
   border: 1px solid rgba(255, 255, 255, 0.06);
   scrollbar-width: thin;
+  background: #0d0a14;
 }
+
+.ck-road {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 150px;
+  /* The tarmac, with a lighter sheen down the middle where the light
+     would fall. */
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 16px, transparent 16px),
+    linear-gradient(0deg, rgba(255, 255, 255, 0.05) 0 16px, transparent 16px),
+    radial-gradient(120% 90% at 50% 50%, #2a2733, #1a1822 70%);
+}
+
+/* The grass at either end. */
+.ck-verge {
+  position: relative;
+  flex: none;
+  width: 54px;
+  background:
+    repeating-linear-gradient(135deg, #1d3a24 0 6px, #19331f 6px 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ck-verge.start { border-right: 3px solid rgba(255, 255, 255, 0.18); }
+.ck-verge.finish { border-left: 3px solid rgba(255, 255, 255, 0.18); }
+.ck-flag { font-size: 24px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.7)); }
+
+/* One lane of asphalt. The dashes are the lane marking on its left
+   edge, painted with a gradient rather than an element. */
 .ck-lane {
   position: relative;
   flex: none;
-  width: 58px;
-  height: 110px;
-  border-radius: 8px;
-  border: 1px dashed rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent);
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 8px;
-  transition: border-color 0.16s ease, background 0.16s ease;
+  padding-bottom: 10px;
+  background-image:
+    repeating-linear-gradient(180deg,
+      rgba(255, 255, 255, 0.5) 0 14px,
+      transparent 14px 30px);
+  background-size: 3px 100%;
+  background-repeat: no-repeat;
+  background-position: left center;
+  transition: background-color 0.2s var(--ease-soft), box-shadow 0.2s var(--ease-soft);
 }
 .ck-lane.past {
-  border-style: solid;
-  border-color: rgba(60, 190, 130, 0.45);
-  background: rgba(22, 64, 47, 0.35);
+  background-color: rgba(30, 110, 70, 0.35);
+  box-shadow: inset 0 0 26px -10px rgba(60, 230, 150, 0.7);
 }
-.ck-lane.here { border-color: #9b72f8; box-shadow: 0 0 20px -8px var(--glow-purple); }
 .ck-lane.hit {
-  border-color: #a8414f;
-  background: rgba(125, 47, 58, 0.45);
-  box-shadow: 0 0 22px -8px var(--glow-red);
+  background-color: rgba(150, 40, 55, 0.45);
+  box-shadow: inset 0 0 30px -8px rgba(240, 80, 100, 0.8);
 }
+
 .ck-x {
   font-family: var(--mono);
-  font-size: 10px;
-  color: var(--faint);
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.55);
+  background: rgba(10, 8, 16, 0.55);
+  padding: 2px 5px;
+  border-radius: 4px;
 }
 .ck-lane.past .ck-x { color: #8df0bb; }
+.ck-lane.hit .ck-x { color: #ffc3cc; }
+
+/* The car that got it, arriving from the top of the lane. */
+@keyframes ck-car-in {
+  from { transform: translate(-50%, -120px) rotate(90deg); opacity: 0; }
+  to { transform: translate(-50%, -50%) rotate(90deg); opacity: 1; }
+}
+.ck-car {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 30px;
+  transform: translate(-50%, -50%) rotate(90deg);
+  animation: ck-car-in 0.35s var(--ease-out) both;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.7));
+}
+
+/* The chicken stands over the road and slides to the lane it reached. */
+@keyframes ck-hop {
+  0% { margin-top: 0; }
+  50% { margin-top: -10px; }
+  100% { margin-top: 0; }
+}
 .ck-bird {
   position: absolute;
-  top: 26px;
-  left: 50%;
-  margin-left: -15px;
-  font-size: 28px;
+  left: 0;
+  top: 50%;
+  margin-top: -18px;
+  font-size: 32px;
   line-height: 1;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.75));
+  transition: transform 0.35s var(--ease-out);
+  animation: ck-hop 0.9s var(--ease-soft) infinite;
+}
+.ck-bird.down { animation: none; filter: drop-shadow(0 0 14px rgba(240, 90, 110, 0.8)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ck-bird { animation: none; transition: none; }
+  .ck-car { animation: none; }
 }
 
 .ck-mult {
   position: absolute;
   right: 14px;
   top: 10px;
+  z-index: 2;
   font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -1384,7 +1448,7 @@
 
 @media (max-width: 620px) {
   .ck { padding: 14px; }
-  .ck-lane { width: 50px; height: 96px; }
+  .ck-road { height: 128px; }
   .ck-mult { font-size: 20px; }
   .ck-input { width: 100%; }
   .ck-field { flex: 1 1 130px; }
