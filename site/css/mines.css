@@ -129,10 +129,12 @@
 .mn-mult { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
 .mn-next { font-family: var(--mono); font-size: 11px; color: var(--faint); }
 
+/* The columns and the width come from the server rules, set on the
+   element itself, because the board size is a setting rather than a
+   constant in this file. */
 .mn-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 7px;
+  gap: 8px;
   max-width: 420px;
 }
 .mn-cell {

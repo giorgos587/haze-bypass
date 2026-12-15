@@ -5,6 +5,10 @@
    refuses a bet that does not add up. That makes every rule in the game
    checkable from a test file instead of from a browser.
 
+   The board size is an argument, never a constant baked into a formula:
+   a smaller board with the same mines is a harder game, and that is the
+   dial the config turns.
+
    Fairness is committed, not promised: the round starts by publishing
    sha256(serverSeed), the board is derived from
    HMAC-SHA256(serverSeed, clientSeed + ":" + nonce), and the serverSeed is
@@ -14,8 +18,6 @@
 "use strict";
 
 const crypto = require("crypto");
-
-const TILES = 25;              // 5 x 5, the board every client draws
 
 /* A stream of numbers from the three seeds. Each four bytes of the HMAC
    chain is one draw; when the chain runs out it is extended by hashing it
@@ -41,26 +43,36 @@ function stream(serverSeed, clientSeed, nonce) {
   };
 }
 
+function checkBoard(tiles, mineCount) {
+  const size = Math.floor(tiles);
+  const count = Math.floor(mineCount);
+
+  if (!(size >= 4 && size <= 100)) {
+    throw new Error("a board holds between 4 and 100 tiles");
+  }
+  if (!(count >= 1 && count <= size - 1)) {
+    throw new Error("mineCount must be between 1 and " + (size - 1));
+  }
+  return { size: size, count: count };
+}
+
 /* Which tiles hold a mine. A Fisher-Yates shuffle driven by the stream,
    so every arrangement is as likely as every other one. */
-function layout(mineCount, serverSeed, clientSeed, nonce) {
-  const count = Math.floor(mineCount);
-  if (!(count >= 1 && count <= TILES - 1)) {
-    throw new Error("mineCount must be between 1 and " + (TILES - 1));
-  }
+function layout(tiles, mineCount, serverSeed, clientSeed, nonce) {
+  const board = checkBoard(tiles, mineCount);
 
   const order = [];
-  for (let i = 0; i < TILES; i += 1) { order.push(i); }
+  for (let i = 0; i < board.size; i += 1) { order.push(i); }
 
   const next = stream(serverSeed, clientSeed, nonce);
-  for (let i = TILES - 1; i > 0; i -= 1) {
+  for (let i = board.size - 1; i > 0; i -= 1) {
     const j = next() % (i + 1);
     const swap = order[i];
     order[i] = order[j];
     order[j] = swap;
   }
 
-  return order.slice(0, count).sort((a, b) => a - b);
+  return order.slice(0, board.count).sort((a, b) => a - b);
 }
 
 /* The fair multiplier after k safe picks: the reciprocal of the chance of
@@ -71,22 +83,19 @@ function layout(mineCount, serverSeed, clientSeed, nonce) {
    Written as a running product so it never builds a number big enough to
    lose precision. k = 0 is a round that has not started paying yet, which
    is worth exactly the stake. */
-function multiplier(mineCount, picks, edge) {
-  const mines = Math.floor(mineCount);
+function multiplier(tiles, mineCount, picks, edge) {
+  const board = checkBoard(tiles, mineCount);
   const k = Math.floor(picks);
   const cut = typeof edge === "number" ? edge : 0;
 
   if (k <= 0) { return 1; }
-  if (!(mines >= 1 && mines <= TILES - 1)) {
-    throw new Error("mineCount out of range");
-  }
-  if (k > TILES - mines) {
+  if (k > board.size - board.count) {
     throw new Error("more safe picks than there are safe tiles");
   }
 
   let value = 1;
   for (let i = 0; i < k; i += 1) {
-    value *= (TILES - i) / (TILES - mines - i);
+    value *= (board.size - i) / (board.size - board.count - i);
   }
 
   const paid = value * (1 - cut);
@@ -95,19 +104,20 @@ function multiplier(mineCount, picks, edge) {
 
 /* Every multiplier a board can reach, for the strip the client draws above
    the grid. Index 0 is one pick. */
-function ladder(mineCount, edge) {
-  const safe = TILES - Math.floor(mineCount);
+function ladder(tiles, mineCount, edge) {
+  const board = checkBoard(tiles, mineCount);
+  const safe = board.size - board.count;
   const out = [];
   for (let k = 1; k <= safe; k += 1) {
-    out.push(multiplier(mineCount, k, edge));
+    out.push(multiplier(board.size, board.count, k, edge));
   }
   return out;
 }
 
 /* A tile index the player may send. Anything else is a bad request, not a
    silent clamp: a client that asks for tile 99 has a bug worth seeing. */
-function isTile(value) {
-  return Number.isInteger(value) && value >= 0 && value < TILES;
+function isTile(tiles, value) {
+  return Number.isInteger(value) && value >= 0 && value < Math.floor(tiles);
 }
 
 function commit(serverSeed) {
@@ -119,7 +129,6 @@ function newSeed() {
 }
 
 module.exports = {
-  TILES: TILES,
   layout: layout,
   multiplier: multiplier,
   ladder: ladder,

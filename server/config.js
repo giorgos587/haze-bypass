@@ -106,10 +106,17 @@ module.exports = {
   /* The mines board. The edge is the house cut baked into every
      multiplier: 0.03 means a round pays 97% of its fair price. */
   mines: {
+    // The board. Fewer tiles with the same mines is a harder game: on
+    // sixteen tiles with five mines a first pick survives 11 of 16, where
+    // twenty-five tiles and three mines survived 22 of 25.
+    tiles: 16,
+    cols: 4,
+
     minBet: 10,
     maxBet: 5000,
-    minMines: 1,
-    maxMines: 24,
+    minMines: 3,
+    maxMines: 12,
+    defaultMines: 5,
     edge: 0.03
   }
 };

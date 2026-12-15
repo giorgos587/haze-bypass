@@ -11,7 +11,9 @@
 (function () {
   "use strict";
 
-  var TILES = 25;
+  /* The board the server is running. Until it answers there is nothing to
+     draw, so these are only what the last answer said. */
+  var rules = { tiles: 16, cols: 4, minMines: 3, maxMines: 12, defaultMines: 5 };
 
   var root = null;
   var elBet = null;
@@ -74,13 +76,6 @@
     mineWrap.appendChild(el("span", null, "Mines"));
     elMines = document.createElement("select");
     elMines.className = "mn-input";
-    for (var m = 1; m <= 24; m += 1) {
-      var opt = document.createElement("option");
-      opt.value = String(m);
-      opt.textContent = String(m);
-      if (m === 3) { opt.selected = true; }
-      elMines.appendChild(opt);
-    }
     mineWrap.appendChild(elMines);
     bar.appendChild(mineWrap);
 
@@ -105,14 +100,6 @@
     root.appendChild(meter);
 
     elGrid = el("div", "mn-grid");
-    for (var i = 0; i < TILES; i += 1) {
-      var cell = el("button", "mn-cell");
-      cell.type = "button";
-      cell.setAttribute("data-tile", String(i));
-      cell.disabled = true;
-      cell.addEventListener("click", onCell);
-      elGrid.appendChild(cell);
-    }
     root.appendChild(elGrid);
 
     elSay = el("p", "mn-say", "");
@@ -122,6 +109,35 @@
     root.appendChild(elFair);
 
     return root;
+  }
+
+  /* The grid and the mine picker are built from what the server runs, so
+     changing the board in server/config.js changes the page with it. */
+  function applyRules(next) {
+    if (next) { rules = next; }
+
+    elGrid.textContent = "";
+    elGrid.style.gridTemplateColumns = "repeat(" + rules.cols + ", 1fr)";
+    elGrid.style.maxWidth = (rules.cols * 86) + "px";
+
+    for (var i = 0; i < rules.tiles; i += 1) {
+      var cell = el("button", "mn-cell");
+      cell.type = "button";
+      cell.setAttribute("data-tile", String(i));
+      cell.disabled = true;
+      cell.addEventListener("click", onCell);
+      elGrid.appendChild(cell);
+    }
+
+    var chosen = Number(elMines.value) || rules.defaultMines;
+    elMines.textContent = "";
+    for (var m = rules.minMines; m <= rules.maxMines; m += 1) {
+      var opt = document.createElement("option");
+      opt.value = String(m);
+      opt.textContent = m + " of " + rules.tiles;
+      if (m === chosen) { opt.selected = true; }
+      elMines.appendChild(opt);
+    }
   }
 
   function cells() {
@@ -222,9 +238,10 @@
       bet: bet,
       mines: Math.floor(Number(elMines.value))
     }).then(function (data) {
+      if (data.rules) { applyRules(data.rules); }
       paintWallet(data.wallet);
       paintRound(data.round);
-      say(data.round.mineCount + " mines down. Open a tile.");
+      say(data.round.mineCount + " mines under " + data.round.tiles + " tiles. Open one.");
     }).catch(function () { /* said above */ });
   }
 
@@ -269,9 +286,10 @@
   function mount(host) {
     host.textContent = "";
     host.appendChild(build());
-    resetBoard();
+    applyRules(null);
 
     window.Session.api("/api/games/mines").then(function (data) {
+      applyRules(data.rules);
       paintWallet(data.wallet);
       if (data.round) {
         paintRound(data.round);

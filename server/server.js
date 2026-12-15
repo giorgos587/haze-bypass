@@ -559,15 +559,29 @@ function routeWallet(req, res, user) {
   H.json(res, 200, walletState(user));
 }
 
+function boardRules() {
+  return {
+    tiles: cfg.mines.tiles,
+    cols: cfg.mines.cols,
+    minBet: cfg.mines.minBet,
+    maxBet: cfg.mines.maxBet,
+    minMines: cfg.mines.minMines,
+    maxMines: cfg.mines.maxMines,
+    defaultMines: cfg.mines.defaultMines
+  };
+}
+
 function roundForClient(round, done, serverSeed, hit) {
+  const tiles = round.tiles || cfg.mines.tiles;
   const out = {
     bet: round.bet,
+    tiles: tiles,
     mineCount: round.mineCount,
     picks: round.picks,
     safePicks: round.picks.length,
-    multiplier: mines.multiplier(round.mineCount, round.picks.length, cfg.mines.edge),
-    next: round.picks.length + 1 <= mines.TILES - round.mineCount
-      ? mines.multiplier(round.mineCount, round.picks.length + 1, cfg.mines.edge)
+    multiplier: mines.multiplier(tiles, round.mineCount, round.picks.length, cfg.mines.edge),
+    next: round.picks.length + 1 <= tiles - round.mineCount
+      ? mines.multiplier(tiles, round.mineCount, round.picks.length + 1, cfg.mines.edge)
       : null,
     commit: round.commit,
     clientSeed: round.clientSeed,
@@ -584,8 +598,15 @@ function roundForClient(round, done, serverSeed, hit) {
 
 function routeMinesState(req, res, user) {
   const round = wallet.round(user);
-  if (!round) { return H.json(res, 200, { round: null, wallet: walletState(user) }); }
-  H.json(res, 200, { round: roundForClient(round, false), wallet: walletState(user) });
+  if (!round) {
+    return H.json(res, 200, { round: null, rules: boardRules(), wallet: walletState(user) });
+  }
+  H.json(res, 200, {
+    round: roundForClient(round, false),
+    rules: boardRules(),
+    ladder: mines.ladder(round.tiles || cfg.mines.tiles, round.mineCount, cfg.mines.edge),
+    wallet: walletState(user)
+  });
 }
 
 function routeMinesStart(req, res, user) {
@@ -618,7 +639,8 @@ function routeMinesStart(req, res, user) {
     const round = {
       bet: bet,
       mineCount: mineCount,
-      mines: mines.layout(mineCount, serverSeed, clientSeed, nonce),
+      tiles: cfg.mines.tiles,
+      mines: mines.layout(cfg.mines.tiles, mineCount, serverSeed, clientSeed, nonce),
       picks: [],
       serverSeed: serverSeed,
       commit: mines.commit(serverSeed),
@@ -630,7 +652,8 @@ function routeMinesStart(req, res, user) {
 
     H.json(res, 201, {
       round: roundForClient(round, false),
-      ladder: mines.ladder(mineCount, cfg.mines.edge),
+      rules: boardRules(),
+      ladder: mines.ladder(cfg.mines.tiles, mineCount, cfg.mines.edge),
       wallet: walletState(user)
     });
   });
@@ -644,7 +667,8 @@ function routeMinesPick(req, res, user) {
     if (!round) { return H.fail(res, 409, "no round is open"); }
 
     const tile = Math.floor(Number(body.tile));
-    if (!mines.isTile(tile)) { return H.fail(res, 400, "that tile is not on the board"); }
+    const tiles = round.tiles || cfg.mines.tiles;
+    if (!mines.isTile(tiles, tile)) { return H.fail(res, 400, "that tile is not on the board"); }
     if (round.picks.indexOf(tile) !== -1) { return H.fail(res, 409, "that tile is already open"); }
 
     if (round.mines.indexOf(tile) !== -1) {
@@ -658,12 +682,12 @@ function routeMinesPick(req, res, user) {
     }
 
     round.picks.push(tile);
-    const safe = mines.TILES - round.mineCount;
+    const safe = tiles - round.mineCount;
 
     /* The board cleared: there is nothing left to pick, so the round pays
        out by itself rather than waiting for a cash out that cannot come. */
     if (round.picks.length >= safe) {
-      const payout = Math.floor(round.bet * mines.multiplier(round.mineCount, safe, cfg.mines.edge));
+      const payout = Math.floor(round.bet * mines.multiplier(tiles, round.mineCount, safe, cfg.mines.edge));
       wallet.clearRound(user);
       if (payout > 0) { wallet.credit(user, payout, "mines cleared"); }
       return H.json(res, 200, {
@@ -689,7 +713,8 @@ function routeMinesCashout(req, res, user) {
   if (!round) { return H.fail(res, 409, "no round is open"); }
   if (round.picks.length === 0) { return H.fail(res, 409, "open a tile first"); }
 
-  const payout = Math.floor(round.bet * mines.multiplier(round.mineCount, round.picks.length, cfg.mines.edge));
+  const payout = Math.floor(round.bet *
+    mines.multiplier(round.tiles || cfg.mines.tiles, round.mineCount, round.picks.length, cfg.mines.edge));
   wallet.clearRound(user);
   if (payout > 0) { wallet.credit(user, payout, "mines cashout"); }
 
