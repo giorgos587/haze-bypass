@@ -1,0 +1,188 @@
+/* The games section: the category row, the game cards, and the mines
+   board that opens under them. Colours come from the site's own
+   variables, so the board belongs to the page rather than sitting on it. */
+
+.cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.cat {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 7px 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  cursor: pointer;
+}
+.cat:hover { border-color: var(--line-hi); color: var(--ink); }
+.cat.on { background: #8b5cf6; border-color: #9b72f8; color: #fff; }
+
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.game {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.game:hover { border-color: var(--line-hi); transform: translateY(-2px); }
+.game.on { border-color: #9b72f8; }
+
+.game-art {
+  position: relative;
+  height: 128px;
+  background: #050309;
+  overflow: hidden;
+}
+.game-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.game-art .tag {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  background: #e05c5c;
+  color: #fff;
+  padding: 3px 7px;
+}
+.game-body { padding: 12px 14px 14px; }
+.game-name { font-weight: 700; letter-spacing: -0.01em; margin-bottom: 3px; }
+.game-lead { font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+
+/* ---------- the board ---------- */
+
+.mn {
+  margin-top: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 16px 18px 18px;
+}
+
+.mn-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.mn-title { font-weight: 700; letter-spacing: -0.01em; }
+.mn-coins {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #f0c86a;
+  border: 1px solid var(--line);
+  padding: 4px 9px;
+}
+
+.mn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.mn-field { display: flex; flex-direction: column; gap: 4px; }
+.mn-field span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.mn-input {
+  width: 110px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.mn-input:focus { outline: none; border-color: #9b72f8; }
+.mn-go, .mn-cash { padding: 9px 18px; }
+.mn-cash { border-color: #2a7d55; color: #8df0bb; }
+.mn-cash:disabled { opacity: 0.45; cursor: default; color: var(--faint); border-color: var(--line); }
+
+.mn-meter {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.mn-mult { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+.mn-next { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+
+.mn-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+  max-width: 420px;
+}
+.mn-cell {
+  aspect-ratio: 1 / 1;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+.mn-cell:disabled { cursor: default; }
+.mn-cell:not(:disabled):hover { border-color: #9b72f8; transform: translateY(-1px); }
+.mn-cell.safe {
+  background: #16402f;
+  border-color: #2a7d55;
+  color: #8df0bb;
+}
+.mn-cell.bomb {
+  background: #3a1620;
+  border-color: #6a2f3a;
+  color: #e79aa6;
+}
+.mn-cell.bomb.hit { background: #7d2f3a; border-color: #a8414f; color: #fff; }
+
+.mn-say { margin-top: 12px; font-size: 13px; color: var(--dim); min-height: 18px; }
+.mn-say.bad { color: #e79aa6; }
+.mn-say.good { color: #8df0bb; }
+
+.mn-fair {
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  word-break: break-all;
+  line-height: 1.6;
+}
+
+/* The balance in the header, beside the account. */
+.coin-chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #f0c86a;
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .mn { padding: 14px; }
+  .mn-input { width: 100%; }
+  .mn-field { flex: 1 1 130px; }
+  .mn-go, .mn-cash { flex: 1 1 100%; }
+  .coin-chip { display: none; }
+}

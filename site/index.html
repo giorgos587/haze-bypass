@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/chat.css">
+<link rel="stylesheet" href="css/mines.css">
 <script>document.documentElement.className += " js";</script>
 </head>
 <body>
@@ -51,12 +52,14 @@
     <nav class="top-links" id="topLinks">
       <a href="#about">About</a>
       <a href="#plans">Plans</a>
+      <a href="#games" id="gamesLink">Games</a>
       <a href="#vouches" id="vouchLink">Vouches</a>
       <a href="#payment">Payment</a>
       <a href="#media" id="mediaLink">Media</a>
       <a href="#terms">Terms</a>
     </nav>
     <a class="btn btn-primary top-cta" id="navDiscord" href="#" target="_blank" rel="noopener">Discord</a>
+    <span class="coin-chip hidden" id="coinChip"></span>
     <span class="me hidden" id="meBox"></span>
     <a class="admin-link hidden" id="adminLink" href="admin.html">Admin</a>
   </div>
@@ -95,6 +98,16 @@
     <div class="wrap">
       <h2 class="sec">Plans</h2>
       <div id="planGroups"></div>
+    </div>
+  </section>
+
+  <section id="games" class="hidden">
+    <div class="wrap">
+      <h2 class="sec" id="gamesTitle">Games</h2>
+      <p class="lead" id="gamesLead"></p>
+      <div class="cats" id="gameCats"></div>
+      <div class="game-grid" id="gameGrid"></div>
+      <div id="gameStage"></div>
     </div>
   </section>
 
@@ -154,6 +167,7 @@
 <script src="js/snow.js"></script>
 <script src="js/booking.js"></script>
 <script src="js/checkout.js"></script>
+<script src="js/mines.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

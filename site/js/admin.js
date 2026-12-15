@@ -115,6 +115,7 @@
       paintTiles();
       paintPanels();
       paintTable();
+      loadWallets();
     }).catch(function (err) {
       if (err.status === 403) {
         gate("This Discord account is not on the admin list. Add its user id to " +
@@ -389,11 +390,100 @@
     }
   }
 
+  /* ---------- Haze Coins ----------
+
+     The balances the games run on. The server owns every number here; this
+     table only shows them, and the box above it sends one movement at a
+     time with the reason that will sit in the buyer's own ledger. */
+
+  function loadWallets() {
+    return window.Session.api("/api/admin/wallets").then(function (data) {
+      paintWallets(data.wallets || []);
+    }).catch(function (err) {
+      coinSay(err.message, true);
+    });
+  }
+
+  function paintWallets(list) {
+    var body = document.getElementById("walletBody");
+    if (!body) { return; }
+
+    body.textContent = "";
+
+    if (list.length === 0) {
+      var empty = document.createElement("tr");
+      var cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.className = "hint";
+      cell.textContent = "No wallet has moved yet.";
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      return;
+    }
+
+    list.forEach(function (w) {
+      var tr = document.createElement("tr");
+
+      [w.username || "—", w.id, String(w.balance), w.lastAt ? w.lastAt.slice(0, 16).replace("T", " ") : "—"]
+        .forEach(function (text, i) {
+          var td = document.createElement("td");
+          td.textContent = text;
+          if (i === 1) { td.className = "mono"; }
+          tr.appendChild(td);
+        });
+
+      tr.addEventListener("click", function () {
+        var field = document.getElementById("coinUser");
+        if (field) { field.value = w.id; field.focus(); }
+      });
+
+      body.appendChild(tr);
+    });
+  }
+
+  function coinSay(text, bad) {
+    var node = document.getElementById("coinMsg");
+    if (!node) { return; }
+    node.textContent = text || "";
+    node.style.color = bad ? "#e79aa6" : "";
+  }
+
+  function wireCoins() {
+    var button = document.getElementById("coinGive");
+    if (!button) { return; }
+
+    button.addEventListener("click", function () {
+      var id = (document.getElementById("coinUser").value || "").trim();
+      var amount = Math.floor(Number(document.getElementById("coinAmount").value));
+      var reason = (document.getElementById("coinReason").value || "").trim();
+
+      if (!id) { return coinSay("which account", true); }
+      if (!isFinite(amount) || amount === 0) { return coinSay("how many coins", true); }
+
+      button.disabled = true;
+      coinSay("");
+
+      window.Session.api("/api/admin/wallets/grant", {
+        method: "POST",
+        body: { userId: id, amount: amount, reason: reason }
+      }).then(function (data) {
+        button.disabled = false;
+        document.getElementById("coinAmount").value = "";
+        paintWallets(data.wallets || []);
+        coinSay("balance is now " + data.balance);
+      }).catch(function (err) {
+        button.disabled = false;
+        coinSay(err.message, true);
+      });
+    });
+  }
+
   /* ---------- boot ---------- */
 
   function boot() {
     state.month = thisMonthKey();
     initBar();
+    wireCoins();
 
     window.Session.load(function (session) {
       renderMe(session);

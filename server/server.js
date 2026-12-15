@@ -14,10 +14,13 @@ const path = require("path");
 const cfg = require("./config");
 const H = require("./lib/http");
 const { Store } = require("./lib/store");
+const { Wallet } = require("./lib/wallet");
+const mines = require("./lib/mines");
 const { Sessions, resolveSecret } = require("./lib/sessions");
 const discord = require("./lib/discord");
 
 const store = new Store(cfg.dataDir);
+const wallet = new Wallet(cfg.dataDir);
 const sessions = new Sessions(resolveSecret(cfg.sessionSecret, cfg.dataDir), cfg.sessionDays);
 
 // Open chat streams, by order id.
@@ -214,10 +217,26 @@ function routeRecent(req, res) {
 
 function routeMe(req, res) {
   const user = currentUser(req);
+
+  /* A wallet is opened the first time its owner is seen, and the welcome
+     coins are paid once: the ledger is what says whether they already
+     were, so a second sign-in adds nothing. */
+  let coins = null;
+  if (user) {
+    const acc = wallet.account(user);
+    if (cfg.coins.welcome > 0 && acc.ledger.length === 0) {
+      wallet.credit(user, cfg.coins.welcome, "welcome");
+    }
+    coins = wallet.balance(user);
+  }
+
   H.json(res, 200, {
     user: publicUser(user),
     discordReady: discord.configured(cfg),
-    plans: cfg.plans
+    plans: cfg.plans,
+    coins: coins,
+    coinName: cfg.coins.name,
+    coinShort: cfg.coins.short
   });
 }
 
@@ -474,8 +493,21 @@ function routePatchOrder(req, res, order) {
     if (typeof body.method === "string") { patch.method = body.method.slice(0, 40); }
     if (typeof body.note === "string") { patch.note = body.note.slice(0, 2000); }
 
+    const wasDelivered = order.status === "delivered";
     const updated = store.updateOrder(order.id, patch,
       ["status", "price", "method", "note"]);
+
+    /* Coins for a delivered order, paid the first time it gets there and
+       never again, however often the status is moved afterwards. */
+    if (!wasDelivered && updated.status === "delivered" && cfg.coins.perEuro > 0) {
+      const reward = Math.floor(Number(updated.price) * cfg.coins.perEuro);
+      if (reward > 0 && !updated.coinsPaid) {
+        wallet.credit({ id: updated.userId, username: updated.user ? updated.user.username : "" },
+          reward, "order " + updated.id);
+        store.updateOrder(updated.id, { coinsPaid: true }, ["coinsPaid"]);
+      }
+    }
+
     pushStatus(order.id, updated);
     H.json(res, 200, { order: trimOrder(updated, false) });
   });
@@ -501,6 +533,201 @@ function routeCancelOrder(req, res, user, order) {
   pushStatus(order.id, updated);
 
   H.json(res, 200, { order: trimOrder(updated, false) });
+}
+
+/* ---------- Haze Coins and the mines board ----------
+
+   Every rule lives here, on the server. The browser sends a bet, a mine
+   count and a tile index, and is told what happened; it is never told
+   where the mines are while a round is in play, so a player reading their
+   own page learns nothing the game did not mean to show them.
+
+   The board is committed before the first pick: the round carries
+   sha256(serverSeed) from the start, and the seed itself is handed over
+   the moment the round ends, won or lost. */
+
+function walletState(user) {
+  return {
+    coins: wallet.balance(user),
+    name: cfg.coins.name,
+    short: cfg.coins.short,
+    history: wallet.history(user, 12)
+  };
+}
+
+function routeWallet(req, res, user) {
+  H.json(res, 200, walletState(user));
+}
+
+function roundForClient(round, done, serverSeed, hit) {
+  const out = {
+    bet: round.bet,
+    mineCount: round.mineCount,
+    picks: round.picks,
+    safePicks: round.picks.length,
+    multiplier: mines.multiplier(round.mineCount, round.picks.length, cfg.mines.edge),
+    next: round.picks.length + 1 <= mines.TILES - round.mineCount
+      ? mines.multiplier(round.mineCount, round.picks.length + 1, cfg.mines.edge)
+      : null,
+    commit: round.commit,
+    clientSeed: round.clientSeed,
+    nonce: round.nonce,
+    open: !done
+  };
+  if (done) {
+    out.mines = round.mines;
+    out.serverSeed = serverSeed;
+    out.hit = hit === undefined ? null : hit;
+  }
+  return out;
+}
+
+function routeMinesState(req, res, user) {
+  const round = wallet.round(user);
+  if (!round) { return H.json(res, 200, { round: null, wallet: walletState(user) }); }
+  H.json(res, 200, { round: roundForClient(round, false), wallet: walletState(user) });
+}
+
+function routeMinesStart(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+    if (wallet.round(user)) { return H.fail(res, 409, "finish the round you have open"); }
+
+    const bet = Math.floor(Number(body.bet));
+    if (!isFinite(bet) || bet < cfg.mines.minBet || bet > cfg.mines.maxBet) {
+      return H.fail(res, 400,
+        "the bet goes from " + cfg.mines.minBet + " to " + cfg.mines.maxBet + " coins");
+    }
+
+    const mineCount = Math.floor(Number(body.mines));
+    if (!isFinite(mineCount) || mineCount < cfg.mines.minMines || mineCount > cfg.mines.maxMines) {
+      return H.fail(res, 400,
+        "pick between " + cfg.mines.minMines + " and " + cfg.mines.maxMines + " mines");
+    }
+
+    if (wallet.balance(user) < bet) { return H.fail(res, 402, "not enough Haze Coins"); }
+
+    const clientSeed = String(body.clientSeed || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
+      || mines.newSeed().slice(0, 16);
+    const serverSeed = mines.newSeed();
+    const acc = wallet.account(user);
+    const nonce = (acc.ledger.length + 1);
+
+    wallet.debit(user, bet, "mines bet");
+
+    const round = {
+      bet: bet,
+      mineCount: mineCount,
+      mines: mines.layout(mineCount, serverSeed, clientSeed, nonce),
+      picks: [],
+      serverSeed: serverSeed,
+      commit: mines.commit(serverSeed),
+      clientSeed: clientSeed,
+      nonce: nonce,
+      at: new Date().toISOString()
+    };
+    wallet.setRound(user, round);
+
+    H.json(res, 201, {
+      round: roundForClient(round, false),
+      ladder: mines.ladder(mineCount, cfg.mines.edge),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeMinesPick(req, res, user) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const round = wallet.round(user);
+    if (!round) { return H.fail(res, 409, "no round is open"); }
+
+    const tile = Math.floor(Number(body.tile));
+    if (!mines.isTile(tile)) { return H.fail(res, 400, "that tile is not on the board"); }
+    if (round.picks.indexOf(tile) !== -1) { return H.fail(res, 409, "that tile is already open"); }
+
+    if (round.mines.indexOf(tile) !== -1) {
+      wallet.clearRound(user);
+      return H.json(res, 200, {
+        lost: true,
+        tile: tile,
+        round: roundForClient(round, true, round.serverSeed, tile),
+        wallet: walletState(user)
+      });
+    }
+
+    round.picks.push(tile);
+    const safe = mines.TILES - round.mineCount;
+
+    /* The board cleared: there is nothing left to pick, so the round pays
+       out by itself rather than waiting for a cash out that cannot come. */
+    if (round.picks.length >= safe) {
+      const payout = Math.floor(round.bet * mines.multiplier(round.mineCount, safe, cfg.mines.edge));
+      wallet.clearRound(user);
+      if (payout > 0) { wallet.credit(user, payout, "mines cleared"); }
+      return H.json(res, 200, {
+        cleared: true,
+        tile: tile,
+        payout: payout,
+        round: roundForClient(round, true, round.serverSeed, null),
+        wallet: walletState(user)
+      });
+    }
+
+    wallet.setRound(user, round);
+    H.json(res, 200, {
+      tile: tile,
+      round: roundForClient(round, false),
+      wallet: walletState(user)
+    });
+  });
+}
+
+function routeMinesCashout(req, res, user) {
+  const round = wallet.round(user);
+  if (!round) { return H.fail(res, 409, "no round is open"); }
+  if (round.picks.length === 0) { return H.fail(res, 409, "open a tile first"); }
+
+  const payout = Math.floor(round.bet * mines.multiplier(round.mineCount, round.picks.length, cfg.mines.edge));
+  wallet.clearRound(user);
+  if (payout > 0) { wallet.credit(user, payout, "mines cashout"); }
+
+  H.json(res, 200, {
+    payout: payout,
+    round: roundForClient(round, true, round.serverSeed, null),
+    wallet: walletState(user)
+  });
+}
+
+function routeAdminWallets(req, res) {
+  H.json(res, 200, { wallets: wallet.all(), name: cfg.coins.name, short: cfg.coins.short });
+}
+
+function routeAdminGrant(req, res) {
+  H.readJson(req, 2048, (err, body) => {
+    if (err) { return H.fail(res, 400, err.message); }
+
+    const id = String(body.userId || "").replace(/[^0-9A-Za-z_-]/g, "").slice(0, 40);
+    if (!id) { return H.fail(res, 400, "which account"); }
+
+    const amount = Math.floor(Number(body.amount));
+    if (!isFinite(amount) || amount === 0) { return H.fail(res, 400, "how many coins"); }
+    if (Math.abs(amount) > cfg.coins.maxGrant) {
+      return H.fail(res, 400, "one grant moves at most " + cfg.coins.maxGrant + " coins");
+    }
+
+    const reason = String(body.reason || "from the panel").slice(0, 80);
+
+    try {
+      if (amount > 0) { wallet.credit(id, amount, reason); }
+      else { wallet.debit(id, -amount, reason); }
+    } catch (e) {
+      return H.fail(res, 409, e.message);
+    }
+
+    H.json(res, 200, { balance: wallet.balance(id), wallets: wallet.all() });
+  });
 }
 
 function routeAdminOrders(req, res, url) {
@@ -573,6 +800,30 @@ const server = http.createServer((req, res) => {
     if (p === "/api/logout" && method === "POST") { return routeLogout(req, res); }
 
     if (!user) { return H.fail(res, 401, "verify with Discord first"); }
+
+    if (p === "/api/wallet" && method === "GET") {
+      return routeWallet(req, res, user);
+    }
+    if (p === "/api/games/mines" && method === "GET") {
+      return routeMinesState(req, res, user);
+    }
+    if (p === "/api/games/mines/start" && method === "POST") {
+      return routeMinesStart(req, res, user);
+    }
+    if (p === "/api/games/mines/pick" && method === "POST") {
+      return routeMinesPick(req, res, user);
+    }
+    if (p === "/api/games/mines/cashout" && method === "POST") {
+      return routeMinesCashout(req, res, user);
+    }
+    if (p === "/api/admin/wallets" && method === "GET") {
+      if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }
+      return routeAdminWallets(req, res);
+    }
+    if (p === "/api/admin/wallets/grant" && method === "POST") {
+      if (!isAdmin(user)) { return H.fail(res, 403, "not an admin account"); }
+      return routeAdminGrant(req, res);
+    }
 
     if (p === "/api/orders" && method === "POST") {
       return routeCreateOrder(req, res, user);

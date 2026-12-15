@@ -88,10 +88,35 @@
       </table>
     </div>
 
+    <h2 class="sec">Haze Coins</h2>
+
+    <div class="bar">
+      <input id="coinUser" class="grow" placeholder="Discord user id">
+      <input id="coinAmount" type="number" style="width:140px" placeholder="Coins, - takes">
+      <input id="coinReason" class="grow" placeholder="Reason, shown in their ledger">
+      <button class="btn" id="coinGive" type="button">Move coins</button>
+      <span class="hint" id="coinMsg" style="margin:0"></span>
+    </div>
+
+    <div class="rows">
+      <table class="ledger">
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Discord id</th>
+            <th>Balance</th>
+            <th>Last move</th>
+          </tr>
+        </thead>
+        <tbody id="walletBody"></tbody>
+      </table>
+    </div>
+
     <p class="hint">
       Revenue counts orders marked <strong>paid</strong> or <strong>delivered</strong>.
       Orders and messages live in <strong>server/data/store.json</strong>; Export writes a
-      copy of the month you are looking at.
+      copy of the month you are looking at. Coins are counters inside this site:
+      a delivered order pays its buyer, and the box above moves them by hand.
     </p>
 
   </div>

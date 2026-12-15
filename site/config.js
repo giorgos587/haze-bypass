@@ -43,6 +43,38 @@ window.STORE_CONFIG = {
     { title: "Private build", text: "Limited slots, stronger bypass, more options.", tag: "PRIVATE" }
   ],
 
+  // --- games and Haze Coins ---------------------------------------------
+  // Coins are counters inside this site: they are won and spent here and
+  // nothing turns them back into euros. The server decides every balance;
+  // these lines only say how the section reads.
+  coins: {
+    name: "Haze Coins",
+    short: "HC",
+    note: "Coins are for the games here. They are not money and do not convert back."
+  },
+
+  games: {
+    enabled: true,
+    title: "Games",
+    lead: "Played with Haze Coins. Every board is committed before the first pick and the seed is shown when the round ends.",
+
+    // The category row above the cards. The first one is selected.
+    categories: [
+      { id: "all", label: "All" },
+      { id: "originals", label: "Originals" }
+    ],
+
+    list: [
+      {
+        id: "mines",
+        name: "Mines",
+        category: "originals",
+        tag: "ORIGINAL",
+        art: "media/haze-banner.png",
+        lead: "Open tiles, keep clear of the mines, cash out whenever you like."
+      }
+    ]
+  },
   // --- shop strip -------------------------------------------------------
   // The band above the plans. The cheapest price and the biggest cut are
   // computed from the plans themselves, so they can never drift from what

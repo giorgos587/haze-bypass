@@ -79,5 +79,37 @@ module.exports = {
   maxMessagesPerMinute: 30,
 
   // An order a buyer may open while they already have one unfinished.
-  maxOpenOrdersPerUser: 3
+  maxOpenOrdersPerUser: 3,
+
+  /* ---------- Haze Coins ----------
+
+     Coins are counters inside this site. They buy nothing outside it and
+     nothing here turns them back into euros; that line is deliberate and
+     the games lean on it.
+
+     Coins arrive two ways: you hand them out from the panel, and an
+     order that reaches delivered credits its buyer automatically. */
+  coins: {
+    name: "Haze Coins",
+    short: "HC",
+
+    // Credited per euro of a delivered order. 0 switches that off.
+    perEuro: 10,
+
+    // What a wallet starts with the first time its owner signs in.
+    welcome: 100,
+
+    // The most one grant from the panel may move, in either direction.
+    maxGrant: 100000
+  },
+
+  /* The mines board. The edge is the house cut baked into every
+     multiplier: 0.03 means a round pays 97% of its fair price. */
+  mines: {
+    minBet: 10,
+    maxBet: 5000,
+    minMines: 1,
+    maxMines: 24,
+    edge: 0.03
+  }
 };
