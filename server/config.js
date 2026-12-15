@@ -114,9 +114,12 @@ module.exports = {
 
     minBet: 10,
     maxBet: 5000,
-    minMines: 3,
+
+    // Three mines on sixteen tiles opens at 1.19x. Five opened at 1.41x,
+    // which climbed faster than he wanted.
+    minMines: 2,
     maxMines: 12,
-    defaultMines: 5,
+    defaultMines: 3,
     edge: 0.03
   }
 };

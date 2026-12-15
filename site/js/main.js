@@ -754,7 +754,6 @@
     renderAdminLink(state);
     renderMe(state);
     renderCoins(state && state.user ? state.coins : null);
-    paintPurse(state && state.user ? state.coins : null);
     refreshDeliveries();
   }
 
@@ -864,164 +863,6 @@
 
   /* ---------- trust strip and tiles ---------- */
 
-  /* The games section. The category row filters the cards; a card opens
-     its board underneath, and clicking the open one closes it again.
-     Mines is the only board written so far: another game in the list
-     without a board of its own says so instead of drawing an empty box. */
-  function renderGames() {
-    var games = cfg.games || {};
-    var list = arr(games.list);
-
-    if (games.enabled === false || list.length === 0) {
-      hide("games");
-      return;
-    }
-
-    show("games");
-    set("gamesTitle", function (n) { n.textContent = games.title || "Games"; });
-    if (isSet(games.lead)) {
-      set("gamesLead", function (n) { n.textContent = games.lead; });
-    } else {
-      hide("gamesLead");
-    }
-
-    var cats = arr(games.categories);
-    var picked = cats.length ? cats[0].id : "all";
-
-    var catRow = byId("gameCats");
-    var grid = byId("gameGrid");
-    var stage = byId("gameStage");
-    if (!grid || !stage) { return; }
-
-    function drawCards() {
-      grid.textContent = "";
-
-      list.filter(function (g) {
-        return picked === "all" || !g.category || g.category === picked;
-      }).forEach(function (g) {
-        var card = el("button", "game");
-        card.type = "button";
-
-        var art = el("div", "game-art");
-        if (isSet(g.art)) {
-          var img = new Image();
-          img.alt = "";
-          img.src = g.art;
-          img.onerror = function () { art.removeChild(img); };
-          art.appendChild(img);
-        }
-        if (isSet(g.tag)) { art.appendChild(el("span", "tag", g.tag)); }
-        card.appendChild(art);
-
-        var body = el("div", "game-body");
-        body.appendChild(el("div", "game-name", g.name || g.id || ""));
-        if (isSet(g.lead)) { body.appendChild(el("div", "game-lead", g.lead)); }
-        card.appendChild(body);
-
-        card.addEventListener("click", function () { openGame(g, card); });
-        grid.appendChild(card);
-      });
-    }
-
-    function openGame(game, card) {
-      var already = card.classList.contains("on");
-
-      var all = grid.querySelectorAll(".game");
-      for (var i = 0; i < all.length; i += 1) { all[i].classList.remove("on"); }
-
-      stage.textContent = "";
-      if (already) { return; }
-
-      card.classList.add("on");
-
-      var state = window.STORE_SESSION;
-      if (state && !state.offline && state.discordReady && !state.user) {
-        var ask = el("p", "mn-say", "Sign in with Discord to play.");
-        stage.appendChild(ask);
-        return;
-      }
-
-      if (game.id === "mines" && window.Mines) {
-        window.Mines.mount(stage);
-        return;
-      }
-
-      stage.appendChild(el("p", "mn-say", "This one is not built yet."));
-    }
-
-    if (catRow) {
-      catRow.textContent = "";
-      cats.forEach(function (c) {
-        var chip = el("button", "cat" + (c.id === picked ? " on" : ""), c.label || c.id);
-        chip.type = "button";
-        chip.addEventListener("click", function () {
-          picked = c.id;
-          stage.textContent = "";
-          var chips = catRow.querySelectorAll(".cat");
-          for (var i = 0; i < chips.length; i += 1) { chips[i].classList.remove("on"); }
-          chip.classList.add("on");
-          drawCards();
-        });
-        catRow.appendChild(chip);
-      });
-    }
-
-    renderPurse();
-    drawCards();
-  }
-
-  /* The wallet strip at the top of the games section: the artwork, the
-     balance as the server last said it, and the line about what a coin is
-     and is not. Signed out it shows a dash rather than a number nobody
-     owns. */
-  function renderPurse() {
-    var root = byId("purse");
-    if (!root) { return; }
-
-    var coins = cfg.coins || {};
-    root.textContent = "";
-
-    if (isSet(coins.art)) {
-      var art = el("div", "purse-art");
-      var img = new Image();
-      img.alt = "";
-      img.src = coins.art;
-      img.onerror = function () { root.removeChild(art); };
-      art.appendChild(img);
-      root.appendChild(art);
-    }
-
-    var body = el("div", "purse-body");
-
-    if (isSet(coins.label)) { body.appendChild(el("span", "purse-k", coins.label)); }
-
-    var value = el("strong", "purse-v", "\u2014");
-    value.id = "purseValue";
-    body.appendChild(value);
-
-    if (isSet(coins.note)) { body.appendChild(el("span", "purse-note", coins.note)); }
-    root.appendChild(body);
-
-    show("purse");
-    paintPurse(window.STORE_SESSION && window.STORE_SESSION.user
-      ? window.STORE_SESSION.coins
-      : null);
-  }
-
-  function paintPurse(value) {
-    var node = byId("purseValue");
-    if (!node) { return; }
-
-    var text = (value === null || value === undefined)
-      ? "\u2014"
-      : Number(value).toLocaleString("en-US");
-
-    node.textContent = text;
-    /* The outline behind the glyphs is a copy of the same text, so it has
-       to be told what the text now says. */
-    node.setAttribute("data-coins", text);
-  }
-
   /* The balance beside the account, kept in step with the board. */
   function renderCoins(value) {
     var chip = byId("coinChip");
@@ -1037,10 +878,9 @@
     chip.classList.remove("hidden");
   }
 
-  window.onCoinsChanged = function (value) {
-    renderCoins(value);
-    paintPurse(value);
-  };
+  /* Left for the casino page, which lives in its own window now: there is
+     nothing on this page for a round to move but the chip. */
+  window.onCoinsChanged = function (value) { renderCoins(value); };
 
   function renderTrust() {
     var root = byId("trust");
@@ -1338,7 +1178,6 @@
   renderPlans();
   renderTrust();
   renderTiles();
-  renderGames();
   renderRecent();
   renderVouches();
   renderPayment();

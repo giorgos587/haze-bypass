@@ -66,7 +66,7 @@ window.STORE_CONFIG = {
 
   games: {
     enabled: true,
-    title: "Games",
+    title: "HAZE CASINO",
     lead: "Played with Haze Coins. Every board is committed before the first pick and the seed is shown when the round ends.",
 
     // The category row above the cards. The first one is selected.

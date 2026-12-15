@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casino — HAZE BYPASS</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a0810">
+<link rel="icon" href="assets/mark.webp" type="image/webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/admin.css">
+<link rel="stylesheet" href="css/mines.css">
+<script>document.documentElement.className += " js";</script>
+</head>
+<body class="casino">
+
+<header class="adm-top">
+  <div class="adm-top-inner">
+    <a class="adm-back" href="index.html" title="Back to the site" aria-label="Back to the site">&#8592;</a>
+    <span class="name">HAZE BYPASS</span>
+    <span class="tag">Casino</span>
+    <span class="spacer"></span>
+    <span class="coin-chip hidden" id="coinChip"></span>
+    <span class="me hidden" id="meBox"></span>
+    <a class="btn btn-primary" id="loginBtn" href="/auth/discord">Sign in with Discord</a>
+  </div>
+</header>
+
+<div class="adm-wrap">
+
+  <p class="form-msg bad hidden" id="gateMsg"></p>
+
+  <div class="purse hidden" id="purse"></div>
+
+  <div class="cats" id="gameCats"></div>
+  <div class="game-grid" id="gameGrid"></div>
+  <div id="gameStage"></div>
+
+  <p class="hint" id="casinoNote"></p>
+
+</div>
+
+<script src="config.js"></script>
+<script src="js/session.js"></script>
+<script src="js/mines.js"></script>
+<script src="js/casino.js"></script>
+</body>
+</html>

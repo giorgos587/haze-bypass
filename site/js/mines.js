@@ -13,7 +13,12 @@
 
   /* The board the server is running. Until it answers there is nothing to
      draw, so these are only what the last answer said. */
-  var rules = { tiles: 16, cols: 4, minMines: 3, maxMines: 12, defaultMines: 5 };
+  var rules = { tiles: 16, cols: 4, minMines: 2, maxMines: 12, defaultMines: 3 };
+
+  /* Null until the player picks for themselves; until then the server's
+     own default is what the box shows, whatever this file guessed before
+     the first answer came back. */
+  var chosenMines = null;
 
   var root = null;
   var elBet = null;
@@ -76,6 +81,7 @@
     mineWrap.appendChild(el("span", null, "Mines"));
     elMines = document.createElement("select");
     elMines.className = "mn-input";
+    elMines.addEventListener("change", function () { chosenMines = Number(elMines.value); });
     mineWrap.appendChild(elMines);
     bar.appendChild(mineWrap);
 
@@ -129,7 +135,8 @@
       elGrid.appendChild(cell);
     }
 
-    var chosen = Number(elMines.value) || rules.defaultMines;
+    var chosen = chosenMines || rules.defaultMines;
+    if (chosen < rules.minMines || chosen > rules.maxMines) { chosen = rules.defaultMines; }
     elMines.textContent = "";
     for (var m = rules.minMines; m <= rules.maxMines; m += 1) {
       var opt = document.createElement("option");
