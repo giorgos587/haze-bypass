@@ -160,8 +160,44 @@ every visitor shares the proxy's address and one of them can lock out the
 rest; reachable directly with it on, a caller can pick their own bucket
 with a header. `GUARD=off` turns the whole thing off.
 
-What this does **not** do is stop a real flood. Thousands of hosts aimed at
+Four lines, cheapest first:
+
+1. **The socket.** One address may hold 24 open at once, one /24 (or /64)
+   may hold 120. Past that the connection is destroyed before a byte is
+   read. An address already blocked never gets further than this.
+2. **Escalation.** A first overrun costs a minute, then five, then
+   thirty, then an hour. An address that behaves for an hour starts
+   again from the first rung.
+3. **The budgets**, per address and per neighbourhood — a /24 may spend
+   `subnetFactor` (6) times one address's allowance, so a rack of
+   machines side by side cannot multiply the limit by fifty.
+4. **Load shedding.** The event loop's own delay is measured; past
+   `shedAboveLagMs` (250 ms) the cheap traffic gets `503 busy` with
+   `Retry-After: 2`, while signing in, `/api/me` and anything on
+   `/api/orders` keep their place.
+
+The site itself is read once into memory, gzipped once, and served from
+there with an ETag (`server/lib/statics.js`): a flood of page requests
+costs a map lookup and a write, and a browser that already has the file
+is answered `304` with no body. The cache checks the file's timestamp, so
+editing a file on a running server still shows up.
+
+Measured on one laptop core, through the doorman, with `TRUST_PROXY=1`:
+
+| Flood                               | Result                          |
+|-------------------------------------|---------------------------------|
+| 100 hits from one address            | all 200                         |
+| 200 more from the same address       | 20 through, 180 × `429`         |
+| a different address, 20 hits         | all 200 — untouched by the above |
+| 1200 hits from 60 hosts in one /24   | 734 through, 466 refused        |
+| 1200 hits from 1200 scattered hosts  | all 200, ~2200/s                |
+| 50 hits with the file already cached | 50 × `304`, ~2900/s             |
+| 40 sockets from one address          | 24 kept, 16 destroyed at the door |
+
+That last row but one is the honest one: **a thousand different addresses
+are not stopped by any of this.** Thousands of hosts aimed at
 the domain are absorbed in front of the process or not at all: put
 Cloudflare, or the host's own shield, in front and proxy the domain
-through it. This stays the second line, the one that keeps a single
-script from spoiling the day.
+through it. What is written here is the second line — it keeps one
+script, one rack, or one bored visitor from spoiling the day, and it
+keeps the paid work landing while the cheap traffic is turned away.

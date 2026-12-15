@@ -19,6 +19,7 @@ const mines = require("./lib/mines");
 const slots = require("./lib/slots");
 const crash = require("./lib/crash");
 const { Guard } = require("./lib/guard");
+const { Statics } = require("./lib/statics");
 const { Sessions, resolveSecret } = require("./lib/sessions");
 const discord = require("./lib/discord");
 
@@ -30,9 +31,26 @@ const wallet = new Wallet(cfg.dataDir);
 const guard = new Guard({
   rules: cfg.guard.rules,
   trustProxy: cfg.guard.trustProxy,
-  blockMs: cfg.guard.blockSeconds * 1000,
-  maxStreams: cfg.guard.maxStreams
+  maxStreams: cfg.guard.maxStreams,
+  maxSocketsPerAddress: cfg.guard.maxSocketsPerAddress,
+  maxSocketsPerSubnet: cfg.guard.maxSocketsPerSubnet,
+  subnetFactor: cfg.guard.subnetFactor,
+  shedAboveLagMs: cfg.guard.shedAboveLagMs
 });
+
+/* The site, held in memory and gzipped once. Under load this is the
+   difference between a disk read per request and a map lookup. */
+const statics = new Statics(cfg.siteDir);
+
+/* What survives a squeeze. Signing in, opening a delivery and writing in
+   one are the work the shop exists for; a page reload is not, and goes
+   first when the loop is behind. */
+function priorityOf(path, method) {
+  if (path.indexOf("/auth/") === 0) { return "high"; }
+  if (path.indexOf("/api/orders") === 0) { return "high"; }
+  if (path === "/api/me" || path === "/api/logout") { return "high"; }
+  return "normal";
+}
 
 /* Which budget a path draws on. Unknown paths pay from the wide one. */
 function budgetFor(path, method) {
@@ -1163,9 +1181,13 @@ const server = http.createServer({
   /* The door. A refusal is cheap on purpose: a status, two headers and
      nothing read from the socket. */
   if (cfg.guard.enabled && p !== "/healthz") {
-    const stop = guard.take(req, budgetFor(p, method), 1);
+    const stop = guard.take(req, budgetFor(p, method), 1, priorityOf(p, method));
     if (stop) {
-      return H.send(res, 429, "too many requests\n", {
+      /* 503 when the house is simply busy, 429 when this caller is the
+         reason: different answers because a client should retry one and
+         back off the other. */
+      const code = stop.why === "busy" ? 503 : 429;
+      return H.send(res, code, stop.why === "busy" ? "busy\n" : "too many requests\n", {
         "Content-Type": "text/plain; charset=utf-8",
         "Retry-After": String(stop.retryAfter)
       });
@@ -1189,9 +1211,9 @@ const server = http.createServer({
          secret itself. A length of 64 means the Public Key was copied
          instead of the Client Secret; 32 is the shape of a real one. */
       guard: cfg.guard.enabled
-        ? { on: true, trustProxy: cfg.guard.trustProxy, buckets: guard.stats().buckets,
-            streamsOpen: guard.stats().streamsOpen }
+        ? Object.assign({ on: true, trustProxy: cfg.guard.trustProxy }, guard.stats())
         : { on: false },
+      statics: statics.stats(),
       clientId: cfg.discord.clientId,
       secretLength: secret.length,
       secretTrimmed: secret === secret.trim(),
@@ -1319,6 +1341,11 @@ const server = http.createServer({
       { "Content-Type": "text/plain; charset=utf-8" });
   }
 
+  /* Served from memory where it fits, streamed from disk where it does
+     not, and 404 where there is nothing. */
+  const held = statics.serve(req, res, p);
+  if (held === true) { return; }
+
   H.serveStatic(req, res, cfg.siteDir, () => {
     H.send(res, 404, "not found", { "Content-Type": "text/plain; charset=utf-8" });
   });
@@ -1333,8 +1360,22 @@ server.on("clientError", (err, socket) => {
    is the ceiling on how many sockets the process will hold at all. */
 server.maxConnections = cfg.guard.maxConnections;
 
+/* The first line, and the cheapest: an address that is already blocked,
+   or already holding its share of sockets, is dropped here — before a
+   request line is parsed, before a timer is set, before anything is
+   allocated for it. */
+if (cfg.guard.enabled) {
+  server.on("connection", (socket) => {
+    if (!guard.acceptSocket(socket)) { socket.destroy(); return; }
+    socket.setNoDelay(true);
+  });
+}
+
 server.listen(cfg.port, () => {
+  const warm = statics.warm();
   console.log("[haze] site on http://localhost:" + cfg.port);
+  console.log("[haze] " + warm.files + " files held in memory, " +
+    Math.round(warm.bytes / 1024) + " KB");
   console.log("[haze] data in " + cfg.dataDir);
 
   if (!discord.configured(cfg)) {

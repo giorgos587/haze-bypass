@@ -75,7 +75,21 @@ module.exports = {
     maxStreams: 4,
 
     // Sockets the process will hold at all, flood or not.
-    maxConnections: 600,
+    maxConnections: 2000,
+
+    // Sockets one address, and one neighbourhood, may hold open. Refused
+    // at the socket, before a byte is read.
+    maxSocketsPerAddress: 24,
+    maxSocketsPerSubnet: 120,
+
+    // A /24 (or /64) may spend this many times one address's budget: wide
+    // enough for a campus behind one exit, narrow enough that a rack of
+    // machines next to each other cannot multiply the limit.
+    subnetFactor: 6,
+
+    // Event-loop delay, in milliseconds, past which the cheap traffic is
+    // turned away so sign-ins and orders still land.
+    shedAboveLagMs: 250,
 
     rules: {
       // Pages, styles, pictures.

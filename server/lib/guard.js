@@ -1,100 +1,236 @@
-/* The doorman.
+/* The doorman, second edition.
 
-   What this is: a cheap, in-process limiter that keeps one machine, one
-   script or one bored visitor from knocking the server over — too many
-   requests a minute, too many open streams, a body that never ends, a
-   connection that is opened and then left to rot.
+   Four lines of defence, cheapest first:
 
-   What this is not: protection from a real volumetric flood. A hundred
-   thousand hosts pointed at the domain are stopped upstream, at the edge
-   that terminates TLS, or not at all; nothing written inside the process
-   being flooded can help it. The README says so plainly, and so does
-   this comment, because a limiter that is sold as more than it is costs
-   somebody a night.
+     1. the socket        — how many a single address, and a single /24 or
+                            /64, may hold open at once, refused before a
+                            byte is read
+     2. the ban list      — an address that has already been told to stop
+                            is dropped at the socket, with no reply
+     3. the budgets       — per address and per subnet, one pot per kind
+                            of work, refilled every minute
+     4. load shedding     — when the event loop starts lagging, the cheap
+                            traffic is turned away first so the paid work
+                            still lands
 
-   Everything here is memory only. It resets on deploy, which is correct:
-   a limiter is a smoothing rule, not a ledger. */
+   Escalation runs through all of it: a first overrun costs a minute, the
+   next five, then thirty, then an hour. Someone who keeps hammering is
+   held at the socket, which costs this process almost nothing and costs
+   them a connection every time.
+
+   What this still is not: protection from a real volumetric flood. If the
+   pipe to the host fills, nothing inside the process matters. Put a shield
+   in front of the domain; this is what keeps the day going when a few
+   thousand requests a second arrive anyway. */
 
 "use strict";
 
-/* A visitor's address. Behind Railway, Cloudflare or any other proxy the
-   socket address is the proxy, so the first hop of X-Forwarded-For is
-   used instead — but only when the operator says the server really is
-   behind one. Trusting that header with no proxy in front lets anyone
-   choose their own bucket, which is the same as having no limiter. */
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+/* How long each successive overrun costs. */
+const LADDER = [1 * MINUTE, 5 * MINUTE, 30 * MINUTE, 60 * MINUTE];
+
 function addressOf(req, trustProxy) {
   if (trustProxy) {
-    const fwd = req.headers["x-forwarded-for"];
+    const fwd = req.headers ? req.headers["x-forwarded-for"] : null;
     if (typeof fwd === "string" && fwd.length > 0) {
       const first = fwd.split(",")[0].trim();
       if (first) { return first; }
     }
-    const real = req.headers["cf-connecting-ip"] || req.headers["x-real-ip"];
+    const real = req.headers
+      ? (req.headers["cf-connecting-ip"] || req.headers["x-real-ip"])
+      : null;
     if (typeof real === "string" && real.trim()) { return real.trim(); }
   }
 
-  const socket = req.socket || req.connection || {};
-  return socket.remoteAddress || "unknown";
+  const socket = req.socket || req.connection || req;
+  return (socket && socket.remoteAddress) || "unknown";
+}
+
+/* A botnet rarely has one address; it often has a hundred next to each
+   other. The neighbourhood gets a budget of its own: /24 for IPv4, /64
+   for IPv6. */
+function subnetOf(address) {
+  if (!address || address === "unknown") { return "unknown"; }
+
+  if (address.indexOf(":") !== -1) {
+    const parts = address.split(":");
+    return parts.slice(0, 4).join(":") + "::/64";
+  }
+
+  const quads = address.split(".");
+  if (quads.length === 4) { return quads[0] + "." + quads[1] + "." + quads[2] + ".0/24"; }
+  return address;
 }
 
 class Guard {
-  /* rules: { name: { perMinute, burst } }, each a bucket of its own, so a
-     flood of sign-in attempts cannot eat the budget for reading pages. */
   constructor(options) {
     const opt = options || {};
-    this.rules = opt.rules || {};
-    this.trustProxy = !!opt.trustProxy;
-    this.blockMs = opt.blockMs || 60000;
-    this.maxStreams = opt.maxStreams || 4;
-    this.maxBuckets = opt.maxBuckets || 20000;
 
-    this.buckets = new Map();     // address + rule -> { tokens, at, until }
-    this.streams = new Map();     // address -> open event streams
+    this.rules = opt.rules || {};
+    this.subnetFactor = opt.subnetFactor || 6;     // a /24 may do this much of one address
+    this.trustProxy = !!opt.trustProxy;
+    this.maxStreams = opt.maxStreams || 4;
+    this.maxSocketsPerAddress = opt.maxSocketsPerAddress || 24;
+    this.maxSocketsPerSubnet = opt.maxSocketsPerSubnet || 120;
+    this.maxBuckets = opt.maxBuckets || 50000;
+    this.shedAboveLagMs = opt.shedAboveLagMs || 250;
+
+    this.buckets = new Map();      // key -> { tokens, at }
+    this.strikes = new Map();      // address -> { count, until, at }
+    this.sockets = new Map();      // address -> open sockets
+    this.subnetSockets = new Map();
+    this.streams = new Map();      // address -> open event streams
+
+    this.refused = 0;              // requests turned away since start
+    this.dropped = 0;              // sockets dropped at the door
+    this.shed = 0;                 // requests shed under load
+
     this.sweptAt = Date.now();
+    this.lag = 0;
+    this.watchLag();
   }
 
-  /* One request against one rule. Returns null when it may pass, or
-     { retryAfter } in seconds when it may not. */
-  take(req, ruleName, cost) {
+  /* The event loop's own delay, measured against the clock. It is the one
+     number that says the process is in trouble, whatever the cause. */
+  watchLag() {
+    let last = Date.now();
+    this.lagTimer = setInterval(() => {
+      const now = Date.now();
+      this.lag = Math.max(0, now - last - 200);
+      last = now;
+    }, 200);
+    if (this.lagTimer.unref) { this.lagTimer.unref(); }
+  }
+
+  /* ---------- the ban list ---------- */
+
+  blockedUntil(address) {
+    const strike = this.strikes.get(address);
+    if (!strike) { return 0; }
+    if (strike.until <= Date.now()) { return 0; }
+    return strike.until;
+  }
+
+  punish(address) {
+    const now = Date.now();
+    const strike = this.strikes.get(address) || { count: 0, until: 0, at: now };
+
+    /* Strikes cool off: an address that behaved for an hour starts again
+       from the first rung rather than carrying a grudge for ever. */
+    if (now - strike.at > 60 * MINUTE) { strike.count = 0; }
+
+    strike.count += 1;
+    strike.at = now;
+    strike.until = now + LADDER[Math.min(strike.count - 1, LADDER.length - 1)];
+    this.strikes.set(address, strike);
+
+    return strike.until;
+  }
+
+  /* ---------- sockets ---------- */
+
+  /* Called on every new connection, before any byte is read. Returns
+     false when the socket should simply be destroyed. */
+  acceptSocket(socket) {
+    const address = socket.remoteAddress || "unknown";
+    const subnet = subnetOf(address);
+
+    if (this.blockedUntil(address)) { this.dropped += 1; return false; }
+
+    const mine = this.sockets.get(address) || 0;
+    if (mine >= this.maxSocketsPerAddress) { this.dropped += 1; return false; }
+
+    const neighbours = this.subnetSockets.get(subnet) || 0;
+    if (neighbours >= this.maxSocketsPerSubnet) { this.dropped += 1; return false; }
+
+    this.sockets.set(address, mine + 1);
+    this.subnetSockets.set(subnet, neighbours + 1);
+
+    socket.once("close", () => {
+      const left = (this.sockets.get(address) || 1) - 1;
+      if (left <= 0) { this.sockets.delete(address); } else { this.sockets.set(address, left); }
+
+      const near = (this.subnetSockets.get(subnet) || 1) - 1;
+      if (near <= 0) { this.subnetSockets.delete(subnet); }
+      else { this.subnetSockets.set(subnet, near); }
+    });
+
+    return true;
+  }
+
+  /* ---------- the budgets ---------- */
+
+  spend(key, rule, cost) {
+    const now = Date.now();
+    const burst = rule.burst || rule.perMinute;
+    const refill = rule.perMinute / MINUTE;
+
+    let bucket = this.buckets.get(key);
+    if (!bucket) {
+      bucket = { tokens: burst, at: now };
+      this.buckets.set(key, bucket);
+    }
+
+    bucket.tokens = Math.min(burst, bucket.tokens + (now - bucket.at) * refill);
+    bucket.at = now;
+
+    if (bucket.tokens < cost) { return false; }
+    bucket.tokens -= cost;
+    return true;
+  }
+
+  /* One request against one rule. Returns null to let it pass, or
+     { retryAfter, why } to refuse it. */
+  take(req, ruleName, cost, priority) {
     const rule = this.rules[ruleName] || this.rules.default;
     if (!rule) { return null; }
 
     const now = Date.now();
     this.sweep(now);
 
-    const key = addressOf(req, this.trustProxy) + "|" + ruleName;
-    const burst = rule.burst || rule.perMinute;
-    const refillPerMs = rule.perMinute / 60000;
-
-    let bucket = this.buckets.get(key);
-    if (!bucket) {
-      bucket = { tokens: burst, at: now, until: 0 };
-      this.buckets.set(key, bucket);
-    }
-
-    if (bucket.until > now) {
-      return { retryAfter: Math.ceil((bucket.until - now) / 1000) };
-    }
-
-    bucket.tokens = Math.min(burst, bucket.tokens + (now - bucket.at) * refillPerMs);
-    bucket.at = now;
-
+    const address = addressOf(req, this.trustProxy);
+    const subnet = subnetOf(address);
     const price = cost || 1;
-    if (bucket.tokens < price) {
-      /* Past the limit the door stays shut for a while rather than
-         letting one request through every second: a caller that is
-         hammering gets a clear stop, and the loop costs them more than
-         it costs us. */
-      bucket.until = now + this.blockMs;
-      return { retryAfter: Math.ceil(this.blockMs / 1000) };
+
+    const until = this.blockedUntil(address);
+    if (until) {
+      this.refused += 1;
+      return { retryAfter: Math.ceil((until - now) / SECOND), why: "blocked" };
     }
 
-    bucket.tokens -= price;
+    /* Under load the cheap traffic goes first. Anything marked important
+       — signing in, finishing an order, a message in a thread — keeps
+       its place until the loop is in real trouble. */
+    if (this.lag > this.shedAboveLagMs && priority !== "high") {
+      this.shed += 1;
+      return { retryAfter: 2, why: "busy" };
+    }
+
+    if (!this.spend(address + "|" + ruleName, rule, price)) {
+      const stop = this.punish(address);
+      this.refused += 1;
+      return { retryAfter: Math.ceil((stop - now) / SECOND), why: "rate" };
+    }
+
+    /* The neighbourhood pot: wide enough that a household or a campus is
+       not punished for sharing an exit, narrow enough that a rack of
+       machines on one subnet cannot multiply the limit by fifty. */
+    const subnetRule = {
+      perMinute: rule.perMinute * this.subnetFactor,
+      burst: (rule.burst || rule.perMinute) * this.subnetFactor
+    };
+    if (!this.spend(subnet + "|net|" + ruleName, subnetRule, price)) {
+      this.refused += 1;
+      return { retryAfter: 30, why: "subnet" };
+    }
+
     return null;
   }
 
-  /* Event streams are held open by design, so they are counted rather
-     than rate limited: a handful per address, and the rest refused. */
+  /* ---------- streams ---------- */
+
   openStream(req) {
     const key = addressOf(req, this.trustProxy);
     const open = this.streams.get(key) || 0;
@@ -110,29 +246,42 @@ class Guard {
     else { this.streams.set(key, open - 1); }
   }
 
-  /* Old buckets are dropped so a long run of one-off visitors cannot
-     grow the map without end; past a hard ceiling the whole map goes,
-     which costs everyone one refill and nobody anything else. */
+  /* ---------- housekeeping ---------- */
+
   sweep(now) {
-    if (now - this.sweptAt < 30000) { return; }
+    if (now - this.sweptAt < 15 * SECOND) { return; }
     this.sweptAt = now;
 
-    if (this.buckets.size > this.maxBuckets) {
-      this.buckets.clear();
-      return;
+    if (this.buckets.size > this.maxBuckets) { this.buckets.clear(); }
+    else {
+      this.buckets.forEach((bucket, key) => {
+        if (now - bucket.at > 5 * MINUTE) { this.buckets.delete(key); }
+      });
     }
 
-    this.buckets.forEach((bucket, key) => {
-      if (bucket.until > now) { return; }
-      if (now - bucket.at > 300000) { this.buckets.delete(key); }
+    this.strikes.forEach((strike, key) => {
+      if (strike.until < now && now - strike.at > 60 * MINUTE) { this.strikes.delete(key); }
     });
   }
 
   stats() {
     let streams = 0;
     this.streams.forEach((n) => { streams += n; });
-    return { buckets: this.buckets.size, streamsOpen: streams };
+
+    let sockets = 0;
+    this.sockets.forEach((n) => { sockets += n; });
+
+    return {
+      buckets: this.buckets.size,
+      blocked: this.strikes.size,
+      socketsOpen: sockets,
+      streamsOpen: streams,
+      lagMs: this.lag,
+      refused: this.refused,
+      dropped: this.dropped,
+      shed: this.shed
+    };
   }
 }
 
-module.exports = { Guard: Guard, addressOf: addressOf };
+module.exports = { Guard: Guard, addressOf: addressOf, subnetOf: subnetOf };
