@@ -83,6 +83,14 @@ class Guard {
     this.siege = !!opt.siege;
     this.siegeFactor = opt.siegeFactor || 4;
 
+    /* Which budgets, when spent, earn the ladder. Reading pages and
+       polling a game you are playing do not: a player who holds a round
+       open is not an attacker, and locking them out for five minutes
+       over it is the limiter breaking the shop it guards. Writing,
+       signing in and uploading do. */
+    this.escalate = opt.escalate || ["write", "auth", "upload"];
+    this.softSeconds = opt.softSeconds || 5;
+
     this.buckets = new Map();      // key -> { tokens, at }
     this.strikes = new Map();      // address -> { count, until, at }
     this.sockets = new Map();      // address -> open sockets
@@ -216,8 +224,14 @@ class Guard {
     }
 
     if (!this.spend(address + "|" + ruleName, rule, price)) {
-      const stop = this.punish(address);
       this.refused += 1;
+
+      if (this.escalate.indexOf(ruleName) === -1) {
+        /* Soft: wait a moment and carry on. No ladder, no memory. */
+        return { retryAfter: this.softSeconds, why: "rate" };
+      }
+
+      const stop = this.punish(address);
       return { retryAfter: Math.ceil((stop - now) / SECOND), why: "rate" };
     }
 

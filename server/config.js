@@ -112,25 +112,36 @@ module.exports = {
     // it is routed.
     methodsAllowed: ["GET", "HEAD", "POST", "PATCH", "OPTIONS"],
 
+    /* A budget has to fit what the site actually does. One page of this
+       shop is around twenty files; a player with the jet in the air asks
+       the server once a second whether it is still up. The numbers below
+       are set from those two facts and then doubled, so a real visitor
+       never meets the door. */
     rules: {
-      // Pages, styles, pictures.
-      default: { perMinute: 240, burst: 120 },
+      // Pages, styles, pictures: a cold page load is ~20 of these.
+      default: { perMinute: 600, burst: 300 },
 
       // Reads behind the session: who am I, my orders, a thread.
-      read: { perMinute: 120, burst: 60 },
+      read: { perMinute: 240, burst: 120 },
 
       // Anything that writes: orders, messages, status moves.
-      write: { perMinute: 40, burst: 20 },
+      write: { perMinute: 60, burst: 30 },
 
       // Sign-in and the callback, where each attempt costs Discord a call.
       auth: { perMinute: 12, burst: 6 },
 
-      // A spin, a tile, a take-off: cheap each, heavy in a loop.
-      play: { perMinute: 120, burst: 40 },
+      // A spin, a tile, a take-off, and the one-a-second poll a round in
+      // the air makes.
+      play: { perMinute: 300, burst: 150 },
 
       // Pictures, which cost megabytes.
-      upload: { perMinute: 8, burst: 4 }
-    }
+      upload: { perMinute: 10, burst: 5 }
+    },
+
+    /* Spending one of these earns the ladder — a minute, then five, then
+       thirty. Everything else gets a five-second "slow down" and no
+       memory of it. */
+    escalate: ["write", "auth", "upload"]
   },
 
   /* The plans a buyer can order. The price is fixed here and never read

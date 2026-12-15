@@ -205,6 +205,11 @@
     watch = window.setInterval(function () {
       if (!round || busy) { return; }
 
+      /* A tab in the background is not being watched by anybody, so it
+         stops asking: the round is settled by the server either way, and
+         the answer is waiting when the tab comes back. */
+      if (document.hidden) { return; }
+
       window.Session.api("/api/games/crash").then(function (data) {
         if (!round) { return; }
         if (data.busted) {
@@ -213,7 +218,7 @@
           say("gone at " + data.busted.bustAt.toFixed(2) + "x.", "bad");
         }
       }).catch(function () { /* a missed poll is not worth a message */ });
-    }, 500);
+    }, 1000);
   }
 
   function stopWatch() {

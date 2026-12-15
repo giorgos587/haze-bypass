@@ -32,6 +32,7 @@ const guard = new Guard({
   rules: cfg.guard.rules,
   trustProxy: cfg.guard.trustProxy,
   maxStreams: cfg.guard.maxStreams,
+  escalate: cfg.guard.escalate,
   siege: cfg.guard.siege,
   siegeFactor: cfg.guard.siegeFactor,
   maxSocketsPerAddress: cfg.guard.maxSocketsPerAddress,
