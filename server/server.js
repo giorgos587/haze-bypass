@@ -32,6 +32,8 @@ const guard = new Guard({
   rules: cfg.guard.rules,
   trustProxy: cfg.guard.trustProxy,
   maxStreams: cfg.guard.maxStreams,
+  siege: cfg.guard.siege,
+  siegeFactor: cfg.guard.siegeFactor,
   maxSocketsPerAddress: cfg.guard.maxSocketsPerAddress,
   maxSocketsPerSubnet: cfg.guard.maxSocketsPerSubnet,
   subnetFactor: cfg.guard.subnetFactor,
@@ -1169,6 +1171,10 @@ function routeAdminOrders(req, res, url) {
    default, so a five-second header limit set on its own would let a
    silent socket sit there for half a minute. */
 const server = http.createServer({
+  /* Headers are where a cheap attack hides: a megabyte of cookies costs
+     this process more than the page does. Sixteen kilobytes is generous
+     for a browser and mean for a script. */
+  maxHeaderSize: 16384,
   headersTimeout: 5000,
   requestTimeout: 30000,
   keepAliveTimeout: 15000,
@@ -1177,6 +1183,30 @@ const server = http.createServer({
   const url = new URL(req.url, "http://" + (req.headers.host || "localhost"));
   const p = url.pathname;
   const method = req.method || "GET";
+
+  /* Hygiene first, because these cost nothing to check and a lot to
+     serve: a method nobody uses, a URL the length of a page. */
+  if (cfg.guard.enabled) {
+    if (cfg.guard.methodsAllowed.indexOf(method) === -1) {
+      return H.send(res, 405, "no\n", { "Content-Type": "text/plain; charset=utf-8" });
+    }
+    if ((req.url || "").length > cfg.guard.maxUrlLength) {
+      return H.send(res, 414, "no\n", { "Content-Type": "text/plain; charset=utf-8" });
+    }
+  }
+
+  /* The origin lock. With a secret set, the only way in is through the
+     shield that adds the header; the host's own address answers nothing
+     but /healthz. Off by default, because turning it on before
+     Cloudflare is in front locks the operator out of their own site. */
+  if (cfg.guard.originSecret && p !== "/healthz") {
+    const sent = req.headers[cfg.guard.originHeader];
+    if (sent !== cfg.guard.originSecret) {
+      return H.send(res, 403, "not this way\n", {
+        "Content-Type": "text/plain; charset=utf-8"
+      });
+    }
+  }
 
   /* The door. A refusal is cheap on purpose: a status, two headers and
      nothing read from the socket. */
@@ -1211,7 +1241,11 @@ const server = http.createServer({
          secret itself. A length of 64 means the Public Key was copied
          instead of the Client Secret; 32 is the shape of a real one. */
       guard: cfg.guard.enabled
-        ? Object.assign({ on: true, trustProxy: cfg.guard.trustProxy }, guard.stats())
+        ? Object.assign({
+            on: true,
+            trustProxy: cfg.guard.trustProxy,
+            originLock: !!cfg.guard.originSecret
+          }, guard.stats())
         : { on: false },
       statics: statics.stats(),
       clientId: cfg.discord.clientId,

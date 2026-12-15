@@ -77,6 +77,12 @@ class Guard {
     this.maxBuckets = opt.maxBuckets || 50000;
     this.shedAboveLagMs = opt.shedAboveLagMs || 250;
 
+    /* Siege: every budget shrinks by this much while it is on. The
+       switch is meant to be thrown during an attack and thrown back
+       after, which is why it is one number and not a rewrite. */
+    this.siege = !!opt.siege;
+    this.siegeFactor = opt.siegeFactor || 4;
+
     this.buckets = new Map();      // key -> { tokens, at }
     this.strikes = new Map();      // address -> { count, until, at }
     this.sockets = new Map();      // address -> open sockets
@@ -164,8 +170,9 @@ class Guard {
 
   spend(key, rule, cost) {
     const now = Date.now();
-    const burst = rule.burst || rule.perMinute;
-    const refill = rule.perMinute / MINUTE;
+    const squeeze = this.siege ? this.siegeFactor : 1;
+    const burst = (rule.burst || rule.perMinute) / squeeze;
+    const refill = rule.perMinute / squeeze / MINUTE;
 
     let bucket = this.buckets.get(key);
     if (!bucket) {
@@ -264,6 +271,8 @@ class Guard {
     });
   }
 
+  setSiege(on) { this.siege = !!on; return this.siege; }
+
   stats() {
     let streams = 0;
     this.streams.forEach((n) => { streams += n; });
@@ -272,6 +281,7 @@ class Guard {
     this.sockets.forEach((n) => { sockets += n; });
 
     return {
+      siege: this.siege,
       buckets: this.buckets.size,
       blocked: this.strikes.size,
       socketsOpen: sockets,

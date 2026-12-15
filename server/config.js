@@ -91,6 +91,27 @@ module.exports = {
     // turned away so sign-ins and orders still land.
     shedAboveLagMs: 250,
 
+    /* The origin lock. Set ORIGIN_SECRET here and add the same value as a
+       header in Cloudflare (Rules -> Transform Rules -> Modify Request
+       Header -> set "x-haze-origin" to it). The server then refuses
+       anything that did not come through Cloudflare, so the Railway
+       address stops being a way round the shield. Empty means off, which
+       is right until Cloudflare is actually in front. */
+    originSecret: process.env.ORIGIN_SECRET || "",
+    originHeader: "x-haze-origin",
+
+    /* Siege: every budget shrinks fourfold. Throw it during an attack
+       (SIEGE=1 and redeploy, or leave it off and sleep). */
+    siege: process.env.SIEGE === "1",
+    siegeFactor: 4,
+
+    // A URL longer than this is a probe, not a visitor.
+    maxUrlLength: 2048,
+
+    // Methods the shop has any use for. Anything else is refused before
+    // it is routed.
+    methodsAllowed: ["GET", "HEAD", "POST", "PATCH", "OPTIONS"],
+
     rules: {
       // Pages, styles, pictures.
       default: { perMinute: 240, burst: 120 },

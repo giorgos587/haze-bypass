@@ -255,6 +255,48 @@ Cloudflare. Two ways to shut it:
 
 - Railway → Settings → Networking → remove the generated domain once the
   custom one answers, or
-- make the server refuse anything that did not come through Cloudflare:
-  a Cloudflare Transform Rule adds a header with a secret, and the
-  server drops requests without it. Ask and it goes in.
+- **make the server refuse anything that did not come through
+  Cloudflare.** This is built in:
+
+  1. Pick a long random string.
+  2. Railway → Variables → `ORIGIN_SECRET` = that string → Save.
+  3. Cloudflare → Rules → Transform Rules → **Modify Request Header** →
+     Create rule → applies to all incoming requests → Set static →
+     header `x-haze-origin`, value the same string → Deploy.
+  4. Redeploy on Railway.
+
+  From then on the Railway address answers `403 not this way` to
+  everything but `/healthz`, and the only road in is through the
+  shield. Set it before Cloudflare is actually in front and you lock
+  yourself out, which is why it is empty by default.
+
+### While something is happening
+
+- Railway → Variables → `SIEGE=1` → Redeploy. Every budget shrinks
+  fourfold: the page allowance drops from 120 in a burst to 30, writes
+  from 20 to 5, sign-in from 6 to 1. Take it off when the storm passes.
+- Cloudflare → Security → Settings → **Under Attack mode**.
+
+### Hygiene, always on
+
+| Checked | Limit | Answer |
+|---------|-------|--------|
+| method | GET, HEAD, POST, PATCH, OPTIONS | `405` |
+| URL length | 2048 | `414` |
+| header block | 16 KB (`maxHeaderSize`) | `400` by node |
+| JSON body | 4 KB, messages 2.5 KB | `413` |
+| picture | 6 MB, and typed by its own first bytes | `413` / `415` |
+
+### What 100% would take
+
+There is no 100%. A flood big enough fills the pipe into the host and
+nothing written in this repository is on that pipe. What is reachable:
+
+1. Cloudflare in front, domain proxied — stops the volumetric part.
+2. `ORIGIN_SECRET` set — stops the way round it.
+3. The doorman here — stops what gets through anyway from tipping the
+   process over, and keeps sign-ins and orders landing while the cheap
+   traffic is turned away.
+
+With all three on, the shop stays up through anything a shield that
+size absorbs, and degrades politely rather than dying when it does not.
