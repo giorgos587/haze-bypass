@@ -2468,3 +2468,136 @@ p.proof.open {
 @media (prefers-reduced-motion: reduce) {
   p.proof { transition: none; }
 }
+
+/* =====================================================================
+   Motion on the casino floor.
+   ===================================================================== */
+
+/* The lobby deals itself out, card by card. */
+@keyframes card-deal {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.game-grid .game { animation: card-deal 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.game-grid .game:nth-child(2) { animation-delay: 0.05s; }
+.game-grid .game:nth-child(3) { animation-delay: 0.1s; }
+.game-grid .game:nth-child(4) { animation-delay: 0.15s; }
+.game-grid .game:nth-child(5) { animation-delay: 0.2s; }
+.game-grid .game:nth-child(6) { animation-delay: 0.25s; }
+.game-grid .game:nth-child(7) { animation-delay: 0.3s; }
+.game-grid .game:nth-child(8) { animation-delay: 0.35s; }
+
+/* A light crosses a game card when the cursor enters it. */
+.game { position: relative; overflow: hidden; }
+.game::after {
+  content: "";
+  position: absolute;
+  top: -60%;
+  bottom: -60%;
+  left: -70%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+  transform: skewX(-16deg);
+  transition: left 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: 2;
+}
+.game:hover::after { left: 130%; }
+
+/* The tag on a card ticks gently so the floor is never static. */
+@keyframes tag-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+.game-art .tag { animation: tag-breathe 2.8s ease-in-out infinite; }
+
+/* The wallet strip answers when the balance moves. */
+@keyframes purse-bump {
+  0% { transform: none; }
+  35% { transform: scale(1.06); filter: drop-shadow(0 0 22px rgba(240, 200, 106, 0.55)); }
+  100% { transform: none; }
+}
+.purse-v.bumped { animation: purse-bump 0.55s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* The redeem tiers arrive in order, then lift under the cursor. */
+.rd-tiers .rd-tier { animation: card-deal 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.rd-tiers .rd-tier:nth-child(2) { animation-delay: 0.05s; }
+.rd-tiers .rd-tier:nth-child(3) { animation-delay: 0.1s; }
+.rd-tiers .rd-tier:nth-child(4) { animation-delay: 0.15s; }
+.rd-tiers .rd-tier:nth-child(5) { animation-delay: 0.2s; }
+
+/* A table that pays flashes a ring; one that does not, dims once. */
+@keyframes table-win {
+  0% { box-shadow: 0 0 0 0 rgba(45, 200, 130, 0.45), 0 24px 60px -30px rgba(0, 0, 0, 0.9); }
+  60% { box-shadow: 0 0 0 16px rgba(45, 200, 130, 0), 0 24px 60px -30px rgba(0, 0, 0, 0.9); }
+  100% { box-shadow: 0 0 0 0 rgba(45, 200, 130, 0), 0 24px 60px -30px rgba(0, 0, 0, 0.9); }
+}
+@keyframes table-lose {
+  0% { box-shadow: 0 0 0 0 rgba(200, 60, 80, 0.45), 0 24px 60px -30px rgba(0, 0, 0, 0.9); }
+  60% { box-shadow: 0 0 0 16px rgba(200, 60, 80, 0), 0 24px 60px -30px rgba(0, 0, 0, 0.9); }
+  100% { box-shadow: 0 0 0 0 rgba(200, 60, 80, 0), 0 24px 60px -30px rgba(0, 0, 0, 0.9); }
+}
+.mn.won, .sl.won, .cr.won, .ck.won, .ic.won, .tw.won, .bj.won, .fl.won {
+  animation: table-win 0.75s ease-out;
+}
+.mn.lost, .cr.lost, .ck.lost, .ic.lost, .tw.lost, .bj.lost {
+  animation: table-lose 0.75s ease-out;
+}
+
+/* Closed mines tiles catch the light, one after another, so the board
+   looks like it is waiting rather than switched off. */
+@keyframes tile-sheen {
+  0%, 92%, 100% { background-position: -140% 0; }
+  96% { background-position: 140% 0; }
+}
+.mn-cell:not(.safe):not(.bomb) {
+  background-image:
+    linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.06) 50%, transparent 65%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0));
+  background-size: 200% 100%, auto;
+  animation: tile-sheen 7s ease-in-out infinite;
+}
+.mn-cell:nth-child(3n) { animation-delay: 0.6s; }
+.mn-cell:nth-child(3n + 1) { animation-delay: 1.2s; }
+
+/* The ice holds a slow glint across it. */
+@keyframes ice-glint {
+  from { background-position: -40% 0, 0 0, 0 0; }
+  to { background-position: 140% 0, 0 0, 0 0; }
+}
+.ic-field {
+  background-size: 240% 100%, auto, auto;
+  animation: ice-glint 11s linear infinite;
+}
+
+/* The back link slides its arrow. */
+.back-link::after { content: ""; }
+.back-link { position: relative; }
+
+/* Buttons on every table press properly. */
+.mn-go, .mn-cash, .sl-go, .cr-go, .cr-out, .ck-go, .ck-step, .ck-out,
+.ic-go, .ic-out, .tw-go, .tw-out, .bj-go, .bj-act, .fl-call {
+  will-change: transform;
+}
+.mn-go:not(:disabled):active, .mn-cash:not(:disabled):active,
+.sl-go:not(:disabled):active, .cr-go:not(:disabled):active,
+.cr-out:not(:disabled):active, .ck-go:not(:disabled):active,
+.ck-step:not(:disabled):active, .ck-out:not(:disabled):active,
+.ic-go:not(:disabled):active, .ic-out:not(:disabled):active,
+.tw-go:not(:disabled):active, .tw-out:not(:disabled):active,
+.bj-go:not(:disabled):active, .bj-act:not(:disabled):active,
+.fl-call:not(:disabled):active { transform: translateY(1px) scale(0.985); }
+
+@media (prefers-reduced-motion: reduce) {
+  .game-grid .game,
+  .game-art .tag,
+  .purse-v.bumped,
+  .rd-tiers .rd-tier,
+  .mn.won, .sl.won, .cr.won, .ck.won, .ic.won, .tw.won, .bj.won, .fl.won,
+  .mn.lost, .cr.lost, .ck.lost, .ic.lost, .tw.lost, .bj.lost,
+  .mn-cell:not(.safe):not(.bomb),
+  .ic-field {
+    animation: none !important;
+  }
+  .game::after { transition: none !important; }
+}

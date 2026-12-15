@@ -1559,3 +1559,161 @@ html.js .trust .cell { opacity: 1; transform: none; }
   }
   .trust .cell { opacity: 1; transform: none; }
 }
+
+/* =====================================================================
+   Motion, second pass.
+
+   Three kinds live here: what happens when the page arrives, what
+   happens when the cursor touches something, and the slow ambient drift
+   that keeps a dark page from looking like a screenshot. Nothing below
+   moves anything the layout depends on, so a browser that ignores all of
+   it still shows the same shop.
+   ===================================================================== */
+
+/* ---------- arrival ---------- */
+
+@keyframes drop-in {
+  from { opacity: 0; transform: translateY(-14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html.js header.top { animation: drop-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+html.js .hero h1 { animation: rise-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both; }
+html.js .hero p { animation: rise-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both; }
+html.js .hero-actions { animation: rise-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both; }
+html.js .lights { animation: fade-in 1.2s ease 0.3s both; }
+
+/* The headline's coloured tail arrives after the line it belongs to. */
+@keyframes accent-in {
+  from { opacity: 0; filter: blur(6px); }
+  to { opacity: 1; filter: none; }
+}
+html.js .hero h1 .accent-word { animation: accent-in 0.7s ease 0.5s both; }
+
+/* ---------- the bar ---------- */
+
+.top-links a { position: relative; transition: color 0.18s ease; }
+.top-links a:hover { color: var(--text); }
+
+.brand { transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), text-shadow 0.25s ease; }
+.brand:hover { transform: translateY(-1px); text-shadow: 0 0 18px rgba(139, 92, 246, 0.6); }
+
+/* The casino link, which is the one that should be noticed. */
+#casinoLink { position: relative; }
+@keyframes link-glow {
+  0%, 100% { text-shadow: 0 0 0 rgba(139, 92, 246, 0); }
+  50% { text-shadow: 0 0 14px rgba(159, 114, 248, 0.75); }
+}
+#casinoLink { animation: link-glow 3.6s ease-in-out infinite; }
+
+/* ---------- cards and panels ---------- */
+
+/* A light that crosses a plan card once when the cursor enters it. */
+.plan.shop { position: relative; overflow: hidden; }
+.plan.shop::after {
+  content: "";
+  position: absolute;
+  top: -60%;
+  bottom: -60%;
+  left: -70%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+  transform: skewX(-16deg);
+  transition: left 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+.plan.shop:hover::after { left: 130%; }
+
+/* The ribbon breathes, so the eye lands on it. */
+@keyframes ribbon-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224, 92, 92, 0.5); }
+  65% { box-shadow: 0 0 0 9px rgba(224, 92, 92, 0); }
+}
+.plan-ribbon { animation: ribbon-pulse 3s ease-out infinite; }
+
+/* The discount tag shimmers; the countdown ticks visibly. */
+@keyframes tag-shimmer {
+  from { background-position: -160% 0; }
+  to { background-position: 160% 0; }
+}
+.tag-off {
+  background-image: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.35) 50%, transparent 80%);
+  background-size: 200% 100%;
+  animation: tag-shimmer 3.2s linear infinite;
+}
+@keyframes clock-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.tag-clock { animation: clock-blink 1.6s ease-in-out infinite; }
+
+/* The vouch cards and the payment rows arrive one after another once
+   their section does. */
+[data-rise].in .vouch,
+[data-rise].in .pay {
+  animation: rise-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-rise].in .vouch:nth-child(2),
+[data-rise].in .pay:nth-child(2) { animation-delay: 0.07s; }
+[data-rise].in .vouch:nth-child(3),
+[data-rise].in .pay:nth-child(3) { animation-delay: 0.14s; }
+[data-rise].in .vouch:nth-child(4),
+[data-rise].in .pay:nth-child(4) { animation-delay: 0.21s; }
+
+/* The shop strip lights a cell under the cursor. */
+.shop-strip .scell { transition: background 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.shop-strip .scell:hover { background: var(--panel-2); transform: translateY(-2px); }
+
+/* ---------- the floating delivery button ---------- */
+
+@keyframes fab-ring {
+  0% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.55); }
+  70% { box-shadow: 0 0 0 14px rgba(139, 92, 246, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
+}
+.chat-fab:not(.hidden) { animation: fab-ring 2.6s ease-out infinite; }
+.chat-fab { transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1); }
+.chat-fab:hover { transform: translateY(-2px) scale(1.03); }
+
+/* ---------- how far down the page you are ---------- */
+
+.progress {
+  position: fixed;
+  left: 0;
+  top: 0;
+  height: 2px;
+  width: 0;
+  z-index: 60;
+  background: linear-gradient(90deg, #8b5cf6, #e05c5c);
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.8);
+  transition: width 0.12s linear;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js header.top,
+  html.js .hero h1,
+  html.js .hero p,
+  html.js .hero-actions,
+  html.js .lights,
+  html.js .hero h1 .accent-word,
+  #casinoLink,
+  .plan-ribbon,
+  .tag-off,
+  .tag-clock,
+  [data-rise].in .vouch,
+  [data-rise].in .pay,
+  .chat-fab:not(.hidden) {
+    animation: none !important;
+  }
+  .plan.shop::after, .progress, .brand, .shop-strip .scell, .chat-fab { transition: none !important; }
+}

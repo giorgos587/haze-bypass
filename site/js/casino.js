@@ -112,8 +112,18 @@
 
     var purse = byId("purseValue");
     if (purse) {
+      var moved = purse.textContent !== text && purse.textContent !== "\u2014";
+
       purse.textContent = text;
       purse.setAttribute("data-coins", text);
+
+      /* The number jumps a little when it changes, which is the whole
+         feedback a win gets outside the table itself. */
+      if (moved) {
+        purse.classList.remove("bumped");
+        void purse.offsetWidth;
+        purse.classList.add("bumped");
+      }
     }
   }
 

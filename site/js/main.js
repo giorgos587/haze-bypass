@@ -862,6 +862,33 @@
 
   /* ---------- trust strip and tiles ---------- */
 
+  /* A hairline across the top that says how far down the page you are.
+     It is written here rather than guessed in CSS because the number it
+     needs — how much of the document is left — only exists at runtime. */
+  function progressBar() {
+    var bar = el("div", "progress");
+    document.body.appendChild(bar);
+
+    var waiting = false;
+
+    function paint() {
+      waiting = false;
+      var doc = document.documentElement;
+      var room = (doc.scrollHeight - doc.clientHeight) || 1;
+      var at = Math.min(1, Math.max(0, (window.scrollY || doc.scrollTop) / room));
+      bar.style.width = (at * 100).toFixed(2) + "%";
+    }
+
+    window.addEventListener("scroll", function () {
+      if (waiting) { return; }
+      waiting = true;
+      window.requestAnimationFrame(paint);
+    }, { passive: true });
+
+    window.addEventListener("resize", paint);
+    paint();
+  }
+
   function renderTrust() {
     var root = byId("trust");
     if (!root) { return; }
@@ -1156,6 +1183,7 @@
   wireLinks();
   renderAbout();
   renderPlans();
+  progressBar();
   renderTrust();
   renderTiles();
   renderRecent();
