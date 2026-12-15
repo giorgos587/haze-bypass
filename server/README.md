@@ -201,3 +201,60 @@ Cloudflare, or the host's own shield, in front and proxy the domain
 through it. What is written here is the second line — it keeps one
 script, one rack, or one bored visitor from spoiling the day, and it
 keeps the paid work landing while the cheap traffic is turned away.
+
+### Cloudflare in front
+
+The shield only works on a domain you own: `*.up.railway.app` belongs to
+Railway and cannot be proxied. Everything below assumes a domain.
+
+1. **Add the domain to Cloudflare.** dash.cloudflare.com → Add a site →
+   the domain → Free plan. Cloudflare reads the records it finds and
+   gives you two nameservers.
+2. **Point the registrar at them.** Where the domain was bought →
+   nameservers → replace both with Cloudflare's. It takes minutes to
+   hours; Cloudflare emails when the zone is active.
+3. **Tell Railway the domain.** Service → Settings → Networking →
+   Custom Domain → `haze.example.com` (or the root). Railway answers
+   with a CNAME target that ends in `.up.railway.app`.
+4. **Put that target in Cloudflare DNS.** DNS → Records → Add record →
+   CNAME, name `haze` (or `@` for the root — Cloudflare flattens it),
+   target the one Railway gave, **Proxy status: Proxied**, the orange
+   cloud. Grey cloud means the traffic skips Cloudflare entirely.
+5. **SSL/TLS → Overview → Full (strict).** Railway serves a real
+   certificate, so anything weaker only loosens the link.
+6. **Wait for Railway to say the domain is verified**, then open it.
+
+#### What to switch on there
+
+- **Security → Bots → Bot Fight Mode.** Free, and it removes most of
+  the dumb traffic before it reaches this server.
+- **Security → WAF → Rate limiting rules.** One rule is enough to start:
+  path `/auth/*`, 20 requests per minute per IP, block for 10 minutes.
+  Add a second for `/api/*` at 300 a minute if the shop gets busy.
+- **Caching → Cache Rules.** The site is static: a rule matching
+  `/css/*`, `/js/*`, `/media/*`, `/assets/*` with Eligible for cache and
+  an edge TTL of a day means those requests never reach Railway at all.
+  Leave `/api/*` and `/auth/*` out of it — they must not be cached.
+- **Security → Settings → Under Attack mode**, the switch to flip while
+  something is actually happening. It challenges every visitor, so it
+  costs real buyers a second; turn it off when the storm passes.
+
+#### After the domain changes
+
+- Railway variable `DISCORD_REDIRECT_URI` → `https://<the new domain>/auth/discord/callback`.
+- Discord portal → OAuth2 → Redirects → add the same line → Save.
+- `TRUST_PROXY` is already on under Railway. Behind Cloudflare the first
+  hop of `X-Forwarded-For` is the real visitor, which is what the
+  doorman counts, so its budgets keep working per person rather than
+  per proxy.
+
+#### The hole to close afterwards
+
+The Railway domain keeps working, and anything that finds it walks past
+Cloudflare. Two ways to shut it:
+
+- Railway → Settings → Networking → remove the generated domain once the
+  custom one answers, or
+- make the server refuse anything that did not come through Cloudflare:
+  a Cloudflare Transform Rule adds a header with a secret, and the
+  server drops requests without it. Ask and it goes in.
