@@ -454,7 +454,10 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  /* Centred with margins, not with a transform: the pop the tile makes as
+     it opens owns the transform, and the two would fight over it. */
+  margin-left: -25.5px;
+  margin-top: -25.5px;
   width: 51px;
   height: 51px;
   /* 51 is the size asked for; the cap keeps it inside a cell that is
@@ -469,3 +472,317 @@
    ground out and leaves the purple. The mine already carries its own
    transparency. */
 .mn-cell.safe .mn-face { mix-blend-mode: screen; }
+
+/* =====================================================================
+   Polish pass: both tables.
+
+   Everything below refines what is already drawn above — depth on the
+   panels, motion on the tiles and the reels, and one shared easing so the
+   two games feel like the same machine. Nothing here changes a rule of
+   either game; take this block out and both still play exactly the same.
+
+   Motion is switched off wholesale for anyone who asks their system for
+   less of it, at the end of the file.
+   ===================================================================== */
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --glow-purple: rgba(139, 92, 246, 0.55);
+  --glow-green: rgba(45, 200, 130, 0.45);
+  --glow-red: rgba(200, 60, 80, 0.5);
+}
+
+/* ---------- the panels ---------- */
+
+.mn, .sl {
+  position: relative;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 140% at 50% -20%, rgba(139, 92, 246, 0.13), transparent 60%),
+    linear-gradient(180deg, #16111f 0%, #100d18 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 24px 60px -30px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+.mn::before, .sl::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(159, 134, 240, 0.7), transparent);
+}
+
+.mn-head, .sl-head { padding-bottom: 2px; }
+.mn-title, .sl-title {
+  font-size: 15px;
+  letter-spacing: 0.01em;
+}
+.mn-title::before, .sl-title::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 2px;
+  background: #8b5cf6;
+  box-shadow: 0 0 10px var(--glow-purple);
+  vertical-align: middle;
+}
+
+.mn-coins, .sl-coins {
+  border-radius: 999px;
+  border-color: rgba(240, 200, 106, 0.3);
+  background: rgba(240, 200, 106, 0.07);
+  transition: box-shadow 0.25s var(--ease-soft), color 0.25s var(--ease-soft);
+}
+.mn-coins.bump, .sl-coins.bump {
+  color: #ffe6a6;
+  box-shadow: 0 0 0 1px rgba(240, 200, 106, 0.4), 0 0 20px rgba(240, 200, 106, 0.28);
+}
+
+/* ---------- controls ---------- */
+
+.mn-input, .sl-input {
+  border-radius: 9px;
+  background: rgba(10, 8, 16, 0.75);
+  transition: border-color 0.18s var(--ease-soft), box-shadow 0.18s var(--ease-soft);
+}
+.mn-input:hover, .sl-input:hover { border-color: var(--line-hi); }
+.mn-input:focus, .sl-input:focus {
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+}
+
+.mn-go, .mn-cash, .sl-go {
+  border-radius: 9px;
+  transition:
+    transform 0.14s var(--ease-out),
+    box-shadow 0.2s var(--ease-soft),
+    background 0.2s var(--ease-soft),
+    opacity 0.2s linear;
+}
+.mn-go:not(:disabled):hover, .sl-go:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px -10px var(--glow-purple);
+}
+.mn-go:not(:disabled):active, .sl-go:not(:disabled):active { transform: translateY(1px); }
+.mn-cash:not(:disabled) {
+  background: rgba(22, 64, 47, 0.5);
+  box-shadow: 0 0 0 1px rgba(42, 125, 85, 0.5) inset;
+}
+.mn-cash:not(:disabled):hover {
+  transform: translateY(-1px);
+  background: rgba(27, 84, 60, 0.7);
+  box-shadow: 0 8px 22px -10px var(--glow-green);
+}
+.mn-go:disabled, .sl-go:disabled, .mn-cash:disabled { transform: none; }
+
+/* ---------- the meter ---------- */
+
+.mn-meter { align-items: center; gap: 12px; }
+.mn-mult {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #ffffff, #cfcbdb);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: filter 0.3s var(--ease-soft);
+}
+.mn.won .mn-mult {
+  background: linear-gradient(180deg, #d8ffe9, #6ee7a8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 14px var(--glow-green));
+}
+.mn.lost .mn-mult {
+  background: linear-gradient(180deg, #ffd9df, #e07a8c);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.mn-next {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* ---------- the board ---------- */
+
+.mn-grid { gap: 9px; }
+
+.mn-cell {
+  border-radius: 11px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0)) ,
+    #15111e;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 6px 14px -10px #000;
+  transition:
+    transform 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-soft),
+    box-shadow 0.22s var(--ease-soft),
+    background 0.22s var(--ease-soft);
+}
+.mn-cell:not(:disabled):hover {
+  transform: translateY(-3px) scale(1.02);
+  border-color: rgba(159, 114, 248, 0.8);
+  box-shadow: 0 10px 22px -12px var(--glow-purple), 0 0 0 1px rgba(159, 114, 248, 0.25);
+}
+.mn-cell:not(:disabled):active { transform: translateY(0) scale(0.97); }
+
+.mn-cell.safe {
+  background:
+    radial-gradient(90% 90% at 50% 0%, rgba(80, 230, 160, 0.18), transparent 70%),
+    linear-gradient(180deg, #1a4f3a, #123a2c);
+  background-color: #153f2f;
+  border-color: rgba(60, 190, 130, 0.55);
+  box-shadow: 0 0 22px -8px var(--glow-green), 0 1px 0 rgba(255, 255, 255, 0.07) inset;
+}
+.mn-cell.bomb {
+  background:
+    radial-gradient(90% 90% at 50% 0%, rgba(235, 90, 110, 0.2), transparent 70%),
+    #38141f;
+  border-color: rgba(190, 70, 90, 0.5);
+}
+.mn-cell.bomb.hit {
+  background: #7d2f3a;
+  border-color: #d2566a;
+  box-shadow: 0 0 30px -6px var(--glow-red);
+}
+
+/* A tile turns over when it opens, and the mines come up in a wave when
+   the round ends rather than all at once. */
+@keyframes mn-flip {
+  0% { transform: rotateY(0deg) scale(1); }
+  45% { transform: rotateY(90deg) scale(1.04); }
+  100% { transform: rotateY(0deg) scale(1); }
+}
+@keyframes mn-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes mn-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+
+.mn-cell.turn { animation: mn-flip 0.34s var(--ease-soft); }
+.mn-cell.bomb .mn-face { animation: mn-pop 0.3s var(--ease-out) both; }
+.mn-cell.safe .mn-face { animation: mn-pop 0.26s var(--ease-out) both; }
+.mn-grid.boom { animation: mn-shake 0.36s var(--ease-soft); }
+
+.mn-say, .sl-say { transition: color 0.2s linear; }
+.mn-fair, .sl-fair {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* ---------- the fruit machine ---------- */
+
+.sl-reels { gap: 12px; }
+
+.sl-reel {
+  position: relative;
+  border-radius: 13px;
+  overflow: hidden;
+  background:
+    radial-gradient(100% 70% at 50% 0%, rgba(139, 92, 246, 0.14), transparent 70%),
+    linear-gradient(180deg, #120e1c, #0b0812);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 10px 26px -18px #000;
+}
+/* The glass: a soft shade top and bottom so a symbol seems to arrive from
+   somewhere rather than appear. */
+.sl-reel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    rgba(5, 3, 9, 0.85) 0%,
+    rgba(5, 3, 9, 0) 26%,
+    rgba(5, 3, 9, 0) 74%,
+    rgba(5, 3, 9, 0.85) 100%);
+}
+.sl-reel.spin { opacity: 1; }
+
+.sl-strip {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+.sl-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  user-select: none;
+}
+.sl-reel.hit {
+  border-color: rgba(60, 190, 130, 0.6);
+  box-shadow: 0 0 26px -6px var(--glow-green), 0 1px 0 rgba(255, 255, 255, 0.07) inset;
+}
+@keyframes sl-win {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+.sl-reel.hit { animation: sl-win 0.42s var(--ease-out); }
+
+.sl-pay {
+  border-radius: 9px;
+  transition: border-color 0.18s var(--ease-soft), transform 0.18s var(--ease-out);
+}
+.sl-pay:hover { border-color: var(--line-hi); transform: translateY(-1px); }
+.sl-pay.lit {
+  border-color: rgba(60, 190, 130, 0.6);
+  box-shadow: 0 0 18px -8px var(--glow-green);
+}
+
+/* ---------- the lobby ---------- */
+
+.game {
+  border-radius: 13px;
+  transition:
+    transform 0.18s var(--ease-out),
+    border-color 0.18s var(--ease-soft),
+    box-shadow 0.25s var(--ease-soft);
+}
+.game:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 34px -24px #000, 0 0 0 1px rgba(159, 114, 248, 0.3);
+}
+.game-art img { transition: transform 0.5s var(--ease-soft); }
+.game:hover .game-art img { transform: scale(1.05); }
+
+.cat { border-radius: 999px; transition: all 0.16s var(--ease-soft); }
+.cat.on { box-shadow: 0 6px 18px -10px var(--glow-purple); }
+
+.purse { border-radius: 14px; overflow: hidden; }
+.back-link { transition: color 0.16s linear, transform 0.16s var(--ease-out); }
+.back-link:hover { transform: translateX(-2px); }
+
+/* A table arriving on the page does it gently. */
+@keyframes table-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.table-host { animation: table-in 0.3s var(--ease-out) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mn-cell, .mn-go, .mn-cash, .sl-go, .game, .game-art img, .cat, .back-link {
+    transition: none;
+  }
+  .mn-cell.turn, .mn-cell .mn-face, .mn-grid.boom, .sl-reel.hit, .table-host {
+    animation: none;
+  }
+}

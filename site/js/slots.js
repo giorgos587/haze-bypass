@@ -24,7 +24,6 @@
   var elTable = null;
 
   var busy = false;
-  var rolling = null;
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -98,16 +97,111 @@
     return root;
   }
 
+  var calmed = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* Each reel is a window over a strip of symbols. Standing still the
+     strip holds one cell; a spin fills it with the symbols that roll past
+     and the one it lands on, then slides the strip up to it. The landing
+     symbol is the server's answer, so the roll can never show one thing
+     and pay another. */
   function drawReels(line) {
     elReels.textContent = "";
-    elReels.style.gridTemplateColumns = "repeat(" + rules.reels + ", 1fr)";
+    elReels.style.gridTemplateColumns = "repeat(" + rules.reels + ", minmax(0, 1fr))";
 
     for (var i = 0; i < rules.reels; i += 1) {
-      var cell = el("div", "sl-reel");
-      cell.textContent = line && line[i] ? faceOf(line[i]) : faceOf(rules.symbols.length
-        ? rules.symbols[i % rules.symbols.length].id
-        : "");
-      elReels.appendChild(cell);
+      var reel = el("div", "sl-reel");
+      var strip = el("div", "sl-strip");
+
+      var id = line && line[i]
+        ? line[i]
+        : (rules.symbols.length ? rules.symbols[i % rules.symbols.length].id : "");
+
+      strip.appendChild(cellFor(id));
+      reel.appendChild(strip);
+      elReels.appendChild(reel);
+    }
+
+    sizeCells();
+  }
+
+  function cellFor(id) {
+    var cell = el("div", "sl-cell", faceOf(id));
+    return cell;
+  }
+
+  /* Every cell is exactly one reel tall, so sliding the strip by whole
+     cells always lands a symbol in the window. */
+  function sizeCells() {
+    var reels = elReels.querySelectorAll(".sl-reel");
+    for (var i = 0; i < reels.length; i += 1) {
+      var h = reels[i].clientHeight;
+      var cells = reels[i].querySelectorAll(".sl-cell");
+      for (var k = 0; k < cells.length; k += 1) {
+        cells[k].style.height = h + "px";
+        cells[k].style.fontSize = Math.round(h * 0.52) + "px";
+      }
+    }
+  }
+
+  function randomId() {
+    var ids = rules.symbols.map(function (sym) { return sym.id; });
+    return ids[Math.floor(Math.random() * ids.length)];
+  }
+
+  /* Rolls every reel and settles them left to right. Returns when the
+     last one has stopped. */
+  function roll(line, done) {
+    var reels = elReels.querySelectorAll(".sl-reel");
+
+    if (calmed || reels.length === 0) {
+      drawReels(line);
+      return done();
+    }
+
+    var spread = 14;          // symbols that pass before the landing one
+    var left = reels.length;
+
+    for (var i = 0; i < reels.length; i += 1) {
+      (function (reel, index) {
+        var strip = reel.querySelector(".sl-strip");
+        strip.textContent = "";
+
+        for (var k = 0; k < spread; k += 1) { strip.appendChild(cellFor(randomId())); }
+        strip.appendChild(cellFor(line[index]));
+
+        var h = reel.clientHeight;
+        var cells = strip.querySelectorAll(".sl-cell");
+        for (var c = 0; c < cells.length; c += 1) {
+          cells[c].style.height = h + "px";
+          cells[c].style.fontSize = Math.round(h * 0.52) + "px";
+        }
+
+        strip.style.transition = "none";
+        strip.style.transform = "translateY(0)";
+        reel.classList.add("spin");
+
+        /* Reading the height forces the browser to take the jump above
+           before the slide below, or the two collapse into one. */
+        void strip.offsetHeight;
+
+        var seconds = 0.85 + index * 0.22;
+        strip.style.transition = "transform " + seconds + "s cubic-bezier(0.13, 0.72, 0.19, 1)";
+        strip.style.transform = "translateY(-" + (spread * h) + "px)";
+
+        window.setTimeout(function () {
+          reel.classList.remove("spin");
+          strip.style.transition = "none";
+          strip.style.transform = "translateY(0)";
+          strip.textContent = "";
+          var only = cellFor(line[index]);
+          only.style.height = h + "px";
+          only.style.fontSize = Math.round(h * 0.52) + "px";
+          strip.appendChild(only);
+
+          left -= 1;
+          if (left === 0) { done(); }
+        }, seconds * 1000 + 40);
+      }(reels[i], i));
     }
   }
 
@@ -116,47 +210,47 @@
 
     rules.symbols.slice().sort(function (a, b) { return b.pay - a.pay; }).forEach(function (sym) {
       var row = el("div", "sl-pay");
+      row.setAttribute("data-sym", sym.id);
       row.appendChild(el("span", "sl-pay-face", sym.face + sym.face + sym.face));
       row.appendChild(el("span", "sl-pay-x", sym.pay + "x"));
       elTable.appendChild(row);
     });
   }
 
+  var lastCoins = null;
+
   function paintWallet(w) {
     if (!w || !elCoins) { return; }
+    if (lastCoins !== null && w.coins !== lastCoins) { bumpCoins(); }
+    lastCoins = w.coins;
     elCoins.textContent = w.coins + " " + (w.short || coinWord());
     if (window.onCoinsChanged) { window.onCoinsChanged(w.coins); }
   }
 
-  /* The reels flicker while the answer is in the air. They are stopped by
-     the result, never by a timer on its own, so nothing is shown that the
-     server has not already said. */
-  function startRolling() {
-    var cells = elReels.querySelectorAll(".sl-reel");
-    var ids = rules.symbols.map(function (s) { return s.id; });
-    if (ids.length === 0) { return; }
+  function clearWin() {
+    var reels = elReels.querySelectorAll(".sl-reel");
+    for (var i = 0; i < reels.length; i += 1) { reels[i].classList.remove("hit"); }
 
-    rolling = window.setInterval(function () {
-      for (var i = 0; i < cells.length; i += 1) {
-        cells[i].textContent = faceOf(ids[Math.floor(Math.random() * ids.length)]);
-        cells[i].classList.add("spin");
-      }
-    }, 90);
+    var rows = elTable.querySelectorAll(".sl-pay");
+    for (var k = 0; k < rows.length; k += 1) { rows[k].classList.remove("lit"); }
   }
 
-  function stopRolling(line) {
-    if (rolling) { window.clearInterval(rolling); rolling = null; }
-
-    var cells = elReels.querySelectorAll(".sl-reel");
-    for (var i = 0; i < cells.length; i += 1) {
-      cells[i].classList.remove("spin", "hit");
-      cells[i].textContent = faceOf(line[i]);
+  function markWin(line) {
+    var reels = elReels.querySelectorAll(".sl-reel");
+    for (var i = 0; i < reels.length; i += 1) {
+      (function (reel, index) {
+        window.setTimeout(function () { reel.classList.add("hit"); }, calmed ? 0 : index * 90);
+      }(reels[i], i));
     }
+
+    var rows = elTable.querySelectorAll('[data-sym="' + line[0] + '"]');
+    for (var k = 0; k < rows.length; k += 1) { rows[k].classList.add("lit"); }
   }
 
-  function markWin() {
-    var cells = elReels.querySelectorAll(".sl-reel");
-    for (var i = 0; i < cells.length; i += 1) { cells[i].classList.add("hit"); }
+  function bumpCoins() {
+    if (!elCoins || calmed) { return; }
+    elCoins.classList.add("bump");
+    window.setTimeout(function () { elCoins.classList.remove("bump"); }, 700);
   }
 
   function spin() {
@@ -169,31 +263,31 @@
     elSpin.disabled = true;
     say("");
     elFair.textContent = "";
-    startRolling();
+    clearWin();
 
     window.Session.api("/api/games/slots/spin", {
       method: "POST",
       body: { bet: bet }
     }).then(function (data) {
-      busy = false;
-      elSpin.disabled = false;
-      stopRolling(data.line);
-      paintWallet(data.wallet);
+      roll(data.line, function () {
+        busy = false;
+        elSpin.disabled = false;
+        paintWallet(data.wallet);
 
-      if (data.payout > 0) {
-        markWin();
-        say(data.multiplier + "x — " + data.payout + " " + coinWord() + ".", "good");
-      } else {
-        say("no line.");
-      }
+        if (data.payout > 0) {
+          markWin(data.line);
+          say(data.multiplier + "x — " + data.payout + " " + coinWord() + ".", "good");
+        } else {
+          say("no line.");
+        }
 
-      elFair.textContent = "server seed " + data.serverSeed +
-        " · client " + data.clientSeed + " · nonce " + data.nonce +
-        " · committed as " + data.commit;
+        elFair.textContent = "server seed " + data.serverSeed +
+          " · client " + data.clientSeed + " · nonce " + data.nonce +
+          " · committed as " + data.commit;
+      });
     }).catch(function (err) {
       busy = false;
       elSpin.disabled = false;
-      if (rolling) { window.clearInterval(rolling); rolling = null; }
       drawReels(null);
       say(err.message, "bad");
     });

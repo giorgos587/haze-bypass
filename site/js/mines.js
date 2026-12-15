@@ -65,6 +65,56 @@
     cell.appendChild(img);
   }
 
+  var calmed = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* The turn a tile makes as it opens. The class is taken off again so a
+     tile can turn more than once in a round. */
+  function turn(cell, delay) {
+    if (calmed) { return; }
+    window.setTimeout(function () {
+      cell.classList.add("turn");
+      window.setTimeout(function () { cell.classList.remove("turn"); }, 360);
+    }, delay || 0);
+  }
+
+  /* The multiplier counts up to its new value instead of jumping, which
+     is the whole difference between a number and a win. */
+  var shown = 1;
+  var counting = null;
+
+  function count(to) {
+    if (!elMult) { return; }
+    if (counting) { window.cancelAnimationFrame(counting); counting = null; }
+
+    if (calmed) {
+      shown = to;
+      elMult.textContent = to.toFixed(2) + "x";
+      return;
+    }
+
+    var from = shown;
+    var span = to - from;
+    var started = 0;
+
+    function step(now) {
+      if (!started) { started = now; }
+      var k = Math.min(1, (now - started) / 320);
+      var eased = 1 - Math.pow(1 - k, 3);
+      shown = from + span * eased;
+      elMult.textContent = shown.toFixed(2) + "x";
+      if (k < 1) { counting = window.requestAnimationFrame(step); }
+      else { shown = to; counting = null; }
+    }
+
+    counting = window.requestAnimationFrame(step);
+  }
+
+  function bumpCoins() {
+    if (!elCoins || calmed) { return; }
+    elCoins.classList.add("bump");
+    window.setTimeout(function () { elCoins.classList.remove("bump"); }, 700);
+  }
+
   function coinWord() {
     var c = window.STORE_CONFIG && window.STORE_CONFIG.coins;
     return (c && c.short) || "HC";
@@ -191,8 +241,12 @@
     }
   }
 
+  var lastCoins = null;
+
   function paintWallet(w) {
     if (!w || !elCoins) { return; }
+    if (lastCoins !== null && w.coins !== lastCoins) { bumpCoins(); }
+    lastCoins = w.coins;
     elCoins.textContent = w.coins + " " + (w.short || coinWord());
     if (window.onCoinsChanged) { window.onCoinsChanged(w.coins); }
   }
@@ -201,12 +255,15 @@
     round = r && r.open ? r : null;
 
     if (!r) {
+      shown = 1;
       elMult.textContent = "1.00x";
       elNext.textContent = "";
+      root.classList.remove("won", "lost");
       return;
     }
 
-    elMult.textContent = Number(r.multiplier).toFixed(2) + "x";
+    root.classList.remove("won", "lost");
+    count(Number(r.multiplier));
     elNext.textContent = r.next ? "next " + Number(r.next).toFixed(2) + "x" : "last tile";
 
     (r.picks || []).forEach(function (t) {
@@ -222,12 +279,27 @@
   /* The board the server reveals when a round ends: mines shown, the seed
      printed so the player can check the layout themselves. */
   function reveal(r, hitTile) {
+    var step = 0;
+
     (r.mines || []).forEach(function (t) {
       var cell = elGrid.querySelector('[data-tile="' + t + '"]');
       if (!cell) { return; }
-      cell.className = "mn-cell bomb" + (t === hitTile ? " hit" : "");
-      face(cell, "mine", "✹");
+
+      var wait = t === hitTile ? 0 : 90 + (step += 1) * 70;
+
+      window.setTimeout(function () {
+        cell.className = "mn-cell bomb" + (t === hitTile ? " hit" : "");
+        face(cell, "mine", "✹");
+        turn(cell, 0);
+      }, calmed ? 0 : wait);
     });
+
+    if (hitTile !== null && hitTile !== undefined && !calmed) {
+      elGrid.classList.add("boom");
+      window.setTimeout(function () { elGrid.classList.remove("boom"); }, 380);
+    }
+
+    root.classList.add(hitTile === null || hitTile === undefined ? "won" : "lost");
     armBoard(false);
     elStart.disabled = false;
     elCash.disabled = true;
@@ -295,7 +367,12 @@
       }
 
       var cell = elGrid.querySelector('[data-tile="' + data.tile + '"]');
-      if (cell) { cell.className = "mn-cell safe"; face(cell, "safe", "◆"); cell.disabled = true; }
+      if (cell) {
+        cell.className = "mn-cell safe";
+        face(cell, "safe", "◆");
+        cell.disabled = true;
+        turn(cell, 0);
+      }
       paintRound(data.round);
       say("");
     }).catch(function () { /* said above */ });
