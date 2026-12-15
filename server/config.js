@@ -153,7 +153,12 @@ module.exports = {
   crash: {
     minBet: 10,
     maxBet: 2000,
-    edge: 0.03,
+
+    // The dial. It is the share of rounds that bust at 1.00x before the
+    // curve moves at all, so it lowers the odds of every target at once:
+    // 0.03 was one dead round in 33, 0.15 is one in about 7.
+    edge: 0.15,
+
     doubleEvery: 10,
 
     // A round is abandoned rather than left open for ever when a tab is
