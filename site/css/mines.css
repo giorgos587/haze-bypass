@@ -452,10 +452,15 @@
 
 .mn-face {
   position: absolute;
-  left: 14%;
-  top: 14%;
-  width: 72%;
-  height: 72%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 51px;
+  height: 51px;
+  /* 51 is the size asked for; the cap keeps it inside a cell that is
+     narrower than that on a small screen. */
+  max-width: 86%;
+  max-height: 86%;
   object-fit: contain;
   pointer-events: none;
 }
